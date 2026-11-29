@@ -1,3 +1,4 @@
+use super::pages::graphics::QUALITY_GROUPS;
 use super::pages::graphics::tab as graphics;
 use super::*;
 use crate::keybinds::{Action, Input};
@@ -1422,7 +1423,7 @@ fn preference_slider_rails_stay_in_place_when_values_change() {
             s.fps_cap = true;
             s.background_fps_cap = true;
             // (Savage Viewer) the Quality tab's groups all open
-            s.preferences_open_groups = graphics::QUALITY_GROUPS.iter().map(|k| (*k).to_owned()).collect();
+            s.preferences_open_groups = QUALITY_GROUPS.iter().map(|k| (*k).to_owned()).collect();
             let view = (page, tab, width);
             let mut shapes = Vec::new();
             for _ in 0..3 {
@@ -1657,7 +1658,7 @@ fn the_quality_groups_fold_and_open_for_a_row_asked_for() {
         !texts.iter().any(|t| t.source == purpose),
         "an open group no longer says what it is for"
     );
-    assert!(s.preferences_open_groups.iter().any(|k| k == graphics::QUALITY_GROUPS[1]));
+    assert!(s.preferences_open_groups.iter().any(|k| k == QUALITY_GROUPS[1]));
     assert!(r.changed, "kept with the settings");
 
     // the search reaches a closed group's rows
@@ -1673,7 +1674,7 @@ fn the_quality_groups_fold_and_open_for_a_row_asked_for() {
     for _ in 0..4 {
         texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, quality, Vec::new());
     }
-    assert!(s.preferences_open_groups.iter().any(|k| k == graphics::QUALITY_GROUPS[3]));
+    assert!(s.preferences_open_groups.iter().any(|k| k == QUALITY_GROUPS[3]));
     let physics = texts
         .iter()
         .find(|t| t.source == tr!("ui-options-avatar-physics"))

@@ -5,6 +5,70 @@ every change of ours is on `savage` and is listed here, newest first, so a
 merge of upstream knows what to keep. Upstream's `TASKS.md` is left alone:
 it is rewritten daily there and any line of ours would conflict.
 
+## 2026-11-29: the Graphics tabs, the Quality tab's groups, fuller profiles
+
+Preferences > Graphics, after the owner's report (the settings felt all
+over the place). Layout, labels and what a profile holds only: no setting
+changes its value, default or behaviour, no row is gone, and old settings
+files and profiles load as before.
+
+- **Tabs** (`ui/options/pages/graphics.rs` `tab`, which every place that
+  names a Graphics tab now goes through: Phototools' rows, the demo's
+  rows, Accessibility's and Confirmations' borrowed rows, the tests):
+  Quality, Light, **Color** (new), Sky and environment, Reflections and
+  water, Image, **Camera** (new), Ray tracing, **Performance** (was
+  Smoothness), Parcels last.
+  - Color: Exposure, Lock brightness, Light strength, Vibrance and
+    Saturation (from Light), then HDR and Emissive with the tone mapping,
+    its mix and the sharpening under it, greyed while it is off (from
+    Image), then the world filters (from Image). Exposure sat on Light
+    while the switch that unlocks it was on Image. Glow and Bloom stay on
+    Light, in a "Glow and bloom" group. Exposure has a description now.
+  - Camera: the depth of field, from Image.
+  - `AURORA_DEMO_OPTIONS=graphics/<n>`: the numbers follow the new order
+    (Reflections and water 4, Parcels 9; docs/TESTING.md updated).
+- **Quality tab**: five groups that fold on a click of their title
+  (`Cx::folding_group`): Level and profiles, World detail, Textures,
+  Avatars, Photo. A closed one says what it is for; the first alone is
+  open at first, and the ones left open are kept in
+  `Settings::preferences_open_groups` (a layout choice: no row, not reset
+  with the page). Only the page folds: the search, the modified view,
+  the counts, the resets and Phototools go through every row, and a row
+  asked for ("Go to", a link, a demo) opens its group.
+  - A switch's own settings show under it, greyed while it is off,
+    instead of behind a cog: Progressive loading under Draw distance,
+    Attached particles under Particles, Texture memory under Auto texture
+    memory (greyed while it is on), the worn surface and Limit applied
+    under Maximum complexity (Limit applied stays live: Friends only hides
+    the others whatever the limit), Physics detail under Avatar physics,
+    Turn off after a crash under Photo quality.
+  - "Progressive draw distance" is now "Progressive loading"; while it
+    holds the draw distance down, the row says "Loading in: 64 of 256 m"
+    (`Settings::draw_stepping`).
+  - The Graphics level's hover names what each level does, and a line
+    under it says which tabs it changes and what it keeps (checked against
+    `graphics_presets.rs`).
+- **Profiles** (`graphics_presets/saved.rs` `Rest`, an `Option` like
+  `Look` and `Light`: a profile saved before it leaves these as they
+  are): worn particles, the complexity rule, loading avatars, progressive
+  loading, the avatar cache, the complexity notices, the texture memory
+  (auto and size), the photo quality and its crash switch, the others'
+  worn lights, the probes' range, the normals' precision, the world
+  filters (on, stack, settings), and the ray tracing's quality, softness,
+  lamps and probes. Kept out: the time of day and the sky, the graphics
+  card, the overlays, the borderless full screen, the Performance tab's
+  frame pacing and the parcels' lists.
+  - **Differs from upstream:** a profile loaded while the photo quality
+    raises the graphics is laid over the user's own values and the boost
+    let go (`Saved::apply`); the photo window raises the new values again
+    at its next frame, within the video memory. Upstream wrote the
+    profile over the raised values, so raised and own values mixed.
+- **Profile bar** under every Graphics tab (`saved_graphics::bar`): the
+  profile in use, "(modified)" once the settings differ from it, the list
+  to switch, Save and Save as…; the manager (delete, presets folder) stays
+  in Quality's first group. One editor and one set of confirmations for
+  both.
+
 ## 2026-11-29: the Light tab: lock brightness, corner shading, shadows
 
 Preferences > Graphics > Light, after the owner's report (the picture

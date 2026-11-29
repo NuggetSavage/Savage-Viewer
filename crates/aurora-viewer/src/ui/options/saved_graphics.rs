@@ -658,7 +658,9 @@ mod tests {
         let run = |frames: &mut Frames, s: &mut Settings, st: &mut OptionsUi, events: Vec<egui::Event>| {
             frames.run(events, |ui| {
                 ui.set_width(700.0);
-                ui.horizontal(|ui| bar(ui, &p, s, st));
+                ui.horizontal(|ui| {
+                    bar(ui, &p, s, st);
+                });
                 confirm(ui.ctx(), &p, s, st, &mut OptionsResult::default(), true);
             })
         };

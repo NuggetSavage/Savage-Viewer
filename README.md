@@ -823,7 +823,7 @@ the Legacy Viewer. The translations are in `crates/aurora-i18n/locales/`.
 ### Frame limiter
 
 The frame limiter is enabled at **60 fps by default** and can be disabled
-or adjusted in Preferences › Graphics › Smoothness. Saved preferences are
+or adjusted in Preferences › Graphics › Performance. Saved preferences are
 preserved.
 
 ### HUDs
@@ -1286,7 +1286,7 @@ workflow (`.github/workflows/macos.yml`) checks every pull request with
 clippy on a Mac, and the merge queue runs the tests and draws a demo frame on
 an Apple GPU.
 
-Preferences › Graphics › Smoothness offers a 50–100% **3D render scale**.
+Preferences › Graphics › Performance offers a 50–100% **3D render scale**.
 At lower scales, the world is reconstructed and sharpened in one AMD CAS spatial
 upscaler (Sharpness 0, or HDR off, keeps a Catmull-Rom reconstruction); controls, HUDs and world labels retain the window's native resolution.
 Saved photos render at their requested resolution. Its **Match the display**

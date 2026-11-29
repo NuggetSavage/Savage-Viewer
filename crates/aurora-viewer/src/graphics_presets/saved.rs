@@ -1,8 +1,17 @@
 //! Named quality snapshots, following LLPresetsManager::savePreset/loadPreset
 //! (indra/newview/llpresetsmanager.cpp). Only an explicit set of rendering
 //! controls is stored: never account data, environment, hardware selection,
-//! frame pacing or other preferences. Savage Viewer adds the photo filters
-//! (`Look`). The library lives in settings.json.
+//! frame pacing or other preferences. The library lives in settings.json.
+//!
+//! (Savage Viewer) A profile holds every Graphics setting but the time of
+//! day and the sky, the graphics card, the overlays, the borderless full
+//! screen, the frame pacing of the Performance tab and the parcels' lists
+//! (the human's rule, 2026-11-29): the photo filters (`Look`), the Light
+//! tab's later values (`Light`) and the rest of the tabs (`Rest`) came after
+//! the first profiles, each an `Option` that a profile saved before it
+//! lacks, so that loading an old profile leaves those settings as they are.
+//! Loaded while the photo quality raises the graphics, a profile is laid
+//! over the user's own values, never over the raised ones (`Saved::apply`).
 
 use crate::settings::Settings;
 
@@ -21,13 +30,17 @@ macro_rules! quality_fields {
             /// the profiles (`Light`). None in a profile saved before it
             /// held them: applying that one leaves them as they are.
             pub light: Option<Light>,
+            /// Savage Viewer's own: the rest of the Graphics tabs (`Rest`).
+            /// None in a profile saved before it held them: applying that
+            /// one leaves them as they are.
+            pub rest: Option<Rest>,
         }
 
         impl Default for Saved {
             fn default() -> Self {
                 // (what a profile's missing fields read as: no look, and
                 // none of the later light values)
-                Self { look: None, light: None, ..Self::read(&Settings::default()) }
+                Self { look: None, light: None, rest: None, ..Self::read(&Settings::default()) }
             }
         }
 
@@ -39,6 +52,7 @@ macro_rules! quality_fields {
                     $($field: s.$field.clone(),)+
                     look: Some(Look::read(s)),
                     light: Some(Light::read(s)),
+                    rest: Some(Rest::read(s)),
                 }
             }
 
@@ -51,6 +65,9 @@ macro_rules! quality_fields {
                 }
                 if let Some(light) = &self.light {
                     light.write(s);
+                }
+                if let Some(rest) = &self.rest {
+                    rest.write(s);
                 }
             }
         }
@@ -183,6 +200,95 @@ impl Light {
     }
 }
 
+/// (Savage Viewer) The rest of the Graphics tabs' settings a profile holds,
+/// besides its quality, its look and its light: the Quality tab's other
+/// rows (worn particles, the complexity rule, loading avatars, progressive
+/// loading, the avatar cache, the complexity notices, the texture memory,
+/// the photo quality's switches), the others' worn lights, the reflection
+/// probes' range and the normals' precision, the world filters, and the
+/// ray tracing's quality, softness, lamps and probes. A profile from before
+/// them holds no `Rest` (`Saved::rest`) and changes none of them; a field
+/// missing from a `Rest` reads as the default.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Rest {
+    pub attached_particles: bool,
+    pub complexity_mode: u8,
+    pub loading_avatars: u8,
+    pub draw_distance_stepping: bool,
+    pub avatar_cache: bool,
+    pub complexity_notice_seconds: u32,
+    pub texture_budget_auto: bool,
+    pub texture_budget_mb: u32,
+    /// `snapshot::Settings::quality` and `quality_off_after_crash`.
+    pub photo_quality: bool,
+    pub photo_quality_off_after_crash: bool,
+    pub others_attached_lights: bool,
+    pub probe_range: f32,
+    pub normal_precision: u8,
+    /// `Settings::world_look`: on or off, its stack and its looks' settings.
+    pub world_look: crate::snapshot::looks::WorldLook,
+    pub rt_quality: u8,
+    pub rt_sun_softness: f32,
+    pub rt_lamp_softness: f32,
+    pub rt_shadow_lamps: u8,
+    pub rt_gi_probes: bool,
+}
+
+impl Default for Rest {
+    fn default() -> Self {
+        Self::read(&Settings::default())
+    }
+}
+
+impl Rest {
+    fn read(s: &Settings) -> Self {
+        Self {
+            attached_particles: s.attached_particles,
+            complexity_mode: s.complexity_mode,
+            loading_avatars: s.loading_avatars,
+            draw_distance_stepping: s.draw_distance_stepping,
+            avatar_cache: s.avatar_cache,
+            complexity_notice_seconds: s.complexity_notice_seconds,
+            texture_budget_auto: s.texture_budget_auto,
+            texture_budget_mb: s.texture_budget_mb,
+            photo_quality: s.snapshot.quality,
+            photo_quality_off_after_crash: s.snapshot.quality_off_after_crash,
+            others_attached_lights: s.others_attached_lights,
+            probe_range: s.probe_range,
+            normal_precision: s.normal_precision,
+            world_look: s.world_look.clone(),
+            rt_quality: s.rt_quality,
+            rt_sun_softness: s.rt_sun_softness,
+            rt_lamp_softness: s.rt_lamp_softness,
+            rt_shadow_lamps: s.rt_shadow_lamps,
+            rt_gi_probes: s.rt_gi_probes,
+        }
+    }
+
+    fn write(&self, s: &mut Settings) {
+        s.attached_particles = self.attached_particles;
+        s.complexity_mode = self.complexity_mode;
+        s.loading_avatars = self.loading_avatars;
+        s.draw_distance_stepping = self.draw_distance_stepping;
+        s.avatar_cache = self.avatar_cache;
+        s.complexity_notice_seconds = self.complexity_notice_seconds;
+        s.texture_budget_auto = self.texture_budget_auto;
+        s.texture_budget_mb = self.texture_budget_mb;
+        s.snapshot.quality = self.photo_quality;
+        s.snapshot.quality_off_after_crash = self.photo_quality_off_after_crash;
+        s.others_attached_lights = self.others_attached_lights;
+        s.probe_range = self.probe_range;
+        s.normal_precision = self.normal_precision;
+        s.world_look = self.world_look.clone();
+        s.rt_quality = self.rt_quality;
+        s.rt_sun_softness = self.rt_sun_softness;
+        s.rt_lamp_softness = self.rt_lamp_softness;
+        s.rt_shadow_lamps = self.rt_shadow_lamps;
+        s.rt_gi_probes = self.rt_gi_probes;
+    }
+}
+
 impl Saved {
     /// (Savage Viewer) Lays a preset read from another viewer's file
     /// (`savage_presets`) over the profile: only what the file holds, each
@@ -269,6 +375,9 @@ impl Saved {
         if self.light.is_none() {
             now.light = None;
         }
+        if self.rest.is_none() {
+            now.rest = None;
+        }
         *self == now
     }
 
@@ -283,6 +392,16 @@ impl Saved {
     }
 
     pub fn apply(&self, s: &mut Settings) {
+        // (Savage Viewer) under the photo quality's boost the live values
+        // are the boost's: the user's own come back first, the profile is
+        // laid over them, and the boost is let go. The photo window raises
+        // the new values again at its next frame, within the video memory
+        // (app/snapshot.rs `photo_quality`), so that raised and own values
+        // never mix (upstream wrote the profile over the raised ones)
+        if let Some(mut held) = s.photo_held.take() {
+            held.sync(s);
+            held.restore(s);
+        }
         // Treat persisted values as external data. Sanitize in an isolated
         // settings object, then copy only our allowlist into the live one.
         let mut quality = Settings::default();
@@ -296,6 +415,10 @@ impl Saved {
         // the current ones as they are
         if self.light.is_none() {
             clean.light = None;
+        }
+        // (nor from before the rest of the tabs)
+        if self.rest.is_none() {
+            clean.rest = None;
         }
         clean.write(s);
         crate::settings::autotune::Hold::chosen(s);
@@ -341,8 +464,9 @@ pub fn apply_foreign(s: &mut Settings, m: &savage_presets::Mapped) {
     let mut saved = Saved::capture(s);
     saved.take(m);
     saved.look = None;
-    // (nor the light values: such a file holds none of them either)
+    // (nor the light values nor the rest: such a file holds none of them)
     saved.light = None;
+    saved.rest = None;
     saved.apply(s);
     s.graphics_saved_active = None;
 }
@@ -363,6 +487,7 @@ pub fn demo(s: &mut Settings) {
     let read = |sample: &Settings| Saved {
         look: None,
         light: None,
+        rest: None,
         ..Saved::read(sample)
     };
     s.graphics_saved.insert("My fast profile".into(), read(&sample));
@@ -701,5 +826,107 @@ mod tests {
         assert_eq!((level.ao_strength, level.ao_reach), (1.7, 0.5));
         Preset::Deluxe.apply(&mut level);
         assert_eq!((level.ambient_light, level.exposure_lock, level.ao_strength), (0.4, true, 1.7));
+    }
+
+    /// (Savage Viewer) A profile holds the rest of the Graphics tabs and
+    /// loading it brings them back; a profile saved before them changes
+    /// none of them and they do not mark it modified.
+    #[test]
+    fn graphics_saved_profiles_hold_the_rest_and_older_ones_leave_it_alone() {
+        use crate::snapshot::looks::{Layer, WorldLook};
+        let mut lit = Settings {
+            attached_particles: !Settings::default().attached_particles,
+            complexity_mode: 2,
+            loading_avatars: 1,
+            draw_distance_stepping: !Settings::default().draw_distance_stepping,
+            avatar_cache: !Settings::default().avatar_cache,
+            complexity_notice_seconds: 12,
+            texture_budget_auto: false,
+            texture_budget_mb: 3072,
+            others_attached_lights: !Settings::default().others_attached_lights,
+            probe_range: 128.0,
+            normal_precision: 2,
+            world_look: WorldLook {
+                on: true,
+                looks: vec![Layer {
+                    id: "sepia".into(),
+                    ..Layer::default()
+                }],
+                ..WorldLook::default()
+            },
+            rt_quality: 0,
+            rt_sun_softness: 0.5,
+            rt_lamp_softness: 0.25,
+            rt_shadow_lamps: 3,
+            rt_gi_probes: !Settings::default().rt_gi_probes,
+            ..Settings::default()
+        };
+        lit.snapshot.quality = true;
+        lit.snapshot.quality_off_after_crash = !Settings::default().snapshot.quality_off_after_crash;
+        let saved = Saved::capture(&lit);
+        let rest = saved.rest.clone().expect("a new profile holds the rest");
+        assert_eq!(rest, Rest::read(&lit));
+        assert!(saved.same_as(&lit));
+
+        // loading it over the defaults gives the same settings back
+        let mut other = Settings::default();
+        saved.apply(&mut other);
+        assert_eq!(Rest::read(&other), rest);
+        assert!(saved.same_as(&other));
+        other.complexity_mode = 0;
+        assert!(!saved.same_as(&other), "a changed value marks the profile modified");
+
+        // through the settings file and back
+        let json = serde_json::to_value(&saved).expect("serialize");
+        assert_eq!(serde_json::from_value::<Saved>(json.clone()).expect("a profile"), saved);
+
+        // a profile saved before the rest: none, the current values stay
+        let mut older = json;
+        older.as_object_mut().expect("object").remove("rest");
+        let old: Saved = serde_json::from_value(older).expect("older profile");
+        assert!(old.rest.is_none());
+        let mut kept = lit.clone();
+        old.apply(&mut kept);
+        assert_eq!(Rest::read(&kept), rest);
+        assert!(old.same_as(&kept), "they do not count as a change");
+        assert!(serde_json::from_str::<Saved>("{}").expect("partial profile").rest.is_none());
+
+        // the time of day, the graphics card, the overlays, the borderless
+        // full screen and the frame pacing stay out
+        let snapshot = serde_json::to_value(&saved).expect("serialize");
+        for out in [
+            "time_of_day",
+            "gpu_adapter",
+            "allow_overlays",
+            "window_fullscreen",
+            "fps_cap",
+            "parcel_visibility",
+        ] {
+            assert!(snapshot.get(out).is_none(), "profile excludes {out}");
+            assert!(snapshot["rest"].get(out).is_none(), "profile excludes {out}");
+        }
+    }
+
+    /// (Savage Viewer) A profile loaded while the photo quality raises the
+    /// graphics is laid over the user's own values: once the boost is let
+    /// go, the settings are the profile's, nothing of the boost left in them.
+    #[test]
+    fn graphics_saved_loaded_under_the_photo_boost_never_mixes_it_in() {
+        let mut low = Settings::default();
+        Preset::Low.apply(&mut low);
+        let profile = Saved::capture(&low);
+        let mut s = Settings::default();
+        Preset::Medium.apply(&mut s);
+        s.photo_held = Some(crate::snapshot::quality::boost(&mut s));
+        let boosted_distance = s.draw_distance;
+        assert!(boosted_distance > low.draw_distance);
+        profile.apply(&mut s);
+        assert!(s.photo_held.is_none(), "the boost is let go, to be raised again from the profile");
+        assert_eq!(
+            Saved::read(&s).quality,
+            profile.quality,
+            "the profile's values, none of the boost's"
+        );
+        assert!(profile.same_as(&s));
     }
 }

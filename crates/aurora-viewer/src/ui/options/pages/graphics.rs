@@ -1,27 +1,55 @@
 //! Preferences › Graphics (panel_preferences_graphics1.xml and its
-//! advanced floater): the level of the whole, then quality, light, the sky,
-//! reflections and Aurora's water, the image (anti-aliasing, tone mapping,
-//! depth of field), smoothness, parcel visibility and ray tracing.
+//! advanced floater): the level of the whole, then quality, light, colour,
+//! the sky, reflections and Aurora's water, the image (anti-aliasing,
+//! transparency, FSR), the camera's depth of field, ray tracing,
+//! performance and parcel visibility.
 
 use super::super::cx::{Custom, Cx, Many, Nothing, field, fields};
 use super::super::{COMBO_W, blend_order_choice, blend_precisions, preset_choice, stepped, toggle};
 use egui::RichText;
 
+/// (Savage Viewer) The Graphics tabs, in the order of their strip
+/// (pages.rs `tabs`). Every place that opens, reveals or borrows a Graphics
+/// tab names it here, so that a tab that moves takes them all with it.
+pub mod tab {
+    pub const QUALITY: usize = 0;
+    pub const LIGHT: usize = 1;
+    /// Exposure, the picture's colour, HDR and its tone mapping, the world
+    /// filters: the switch that unlocks Exposure sits with it.
+    pub const COLOR: usize = 2;
+    pub const SKY: usize = 3;
+    pub const REFLECTIONS: usize = 4;
+    pub const IMAGE: usize = 5;
+    /// The depth of field.
+    pub const CAMERA: usize = 6;
+    pub const RAY_TRACING: usize = 7;
+    /// The frame rate, the graphics card and the overlays (formerly
+    /// "Smoothness").
+    pub const PERFORMANCE: usize = 8;
+    /// Last: it is to leave Graphics.
+    pub const PARCELS: usize = 9;
+    /// How many there are (pages.rs `tabs` lists them).
+    #[cfg(test)]
+    pub const COUNT: usize = 10;
+}
+
 pub fn page(cx: &mut Cx, tab: usize) {
     match tab {
-        0 => quality(cx),
-        1 => light(cx),
+        tab::QUALITY => quality(cx),
+        tab::LIGHT => light(cx),
+        tab::COLOR => color(cx),
         // the weather's settings are all in the Aurora Weather window
-        2 => environment(cx),
-        3 => reflections_and_water(cx),
-        4 => image(cx),
-        5 => {
+        tab::SKY => environment(cx),
+        tab::REFLECTIONS => reflections_and_water(cx),
+        tab::IMAGE => image(cx),
+        tab::CAMERA => depth_of_field(cx),
+        tab::RAY_TRACING => ray_tracing(cx),
+        tab::PERFORMANCE => {
             frames_per_second(cx);
             graphics_card(cx);
             overlays(cx);
         }
-        6 => parcels(cx),
-        7 => ray_tracing(cx),
+        tab::PARCELS => parcels(cx),
         _ => {}
     }
 }
@@ -482,194 +510,299 @@ fn parcels(cx: &mut Cx) {
     cx.group(tr!("parcel-environment-title"), parcel_environments);
 }
 
+/// (Savage Viewer) The Quality tab's groups, which fold (`Cx::folding_group`),
+/// by their key in `Settings::preferences_open_groups`; the first is the
+/// one open by default.
+pub const QUALITY_GROUPS: [&str; 5] = [
+    "graphics.quality.level",
+    "graphics.quality.world",
+    "graphics.quality.textures",
+    "graphics.quality.avatars",
+    "graphics.quality.photo",
+];
+
+/// Graphics › Quality. (Savage Viewer) In five groups that fold, each
+/// closed one saying what it is for; a row's settings below it, shown at
+/// once and greyed while it is off. The rows are those of before.
 fn quality(cx: &mut Cx) {
     use aurora_i18n::tr;
-    cx.group(tr!("ui-options-presets"), |cx| {
-        let p = cx.p;
-        cx.wide().keywords(tr!("ui-options-preset-custom")).row_with(
-            tr!("ui-options-preset-level"),
-            tr!("ui-options-preset-level-help"),
-            // a level writes the page's settings: they are the rows below
-            &Nothing,
-            |ui, s, st, _| preset_choice(ui, &p, s, st.ray_tracing),
+    cx.folding_group(
+        QUALITY_GROUPS[0],
+        tr!("ui-options-level-and-profiles"),
+        tr!("ui-options-level-and-profiles-purpose"),
+        |cx| {
+            let p = cx.p;
+            // (the segmented control has no hover of its own per level:
+            // the row's names the five)
+            cx.wide().keywords(tr!("ui-options-preset-custom")).row_with(
+                tr!("ui-options-preset-level"),
+                tr!("ui-options-preset-level-tip"),
+                // a level writes the page's settings: they are the rows below
+                &Nothing,
+                |ui, s, st, _| preset_choice(ui, &p, s, st.ray_tracing),
+            );
+            cx.note(tr!("ui-options-preset-level-note"));
+            cx.below()
+                .row_with(tr!("graphics-saved-title"), tr!("graphics-saved-help"), &Nothing, |ui, s, st, _| {
+                    super::super::saved_graphics::controls(ui, &p, s, st)
+                });
+        },
+    );
+    cx.folding_group(
+        QUALITY_GROUPS[1],
+        tr!("ui-options-world-detail"),
+        tr!("ui-options-world-detail-purpose"),
+        world_detail,
+    );
+    cx.folding_group(
+        QUALITY_GROUPS[2],
+        tr!("common-textures"),
+        tr!("ui-options-textures-purpose"),
+        textures,
+    );
+    cx.folding_group(
+        QUALITY_GROUPS[3],
+        tr!("ui-options-avatars"),
+        tr!("ui-options-avatars-purpose"),
+        avatars,
+    );
+    // the photo window's own switch, also here: a PC that crashes as soon
+    // as the window opens with it on can still turn it off
+    cx.folding_group(QUALITY_GROUPS[4], tr!("photo-title"), tr!("ui-options-photo-purpose"), |cx| {
+        cx.unfolded()
+            .toggle(tr!("photo-quality"), tr!("photo-quality-hint"), &field!(snapshot.quality));
+        let off = !cx.s.snapshot.quality;
+        cx.subs(off, |cx| {
+            cx.toggle(
+                tr!("photo-quality-off-after-crash"),
+                tr!("photo-quality-off-after-crash-help"),
+                &field!(snapshot.quality_off_after_crash),
+            );
+        });
+        // Savage Viewer's own: the photo's looks kept on the world view
+        cx.toggle(
+            tr!("photo-looks-always"),
+            tr!("photo-looks-always-hint"),
+            &field!(snapshot.looks_always),
         );
-        cx.below()
-            .row_with(tr!("graphics-saved-title"), tr!("graphics-saved-help"), &Nothing, |ui, s, st, _| {
-                super::super::saved_graphics::controls(ui, &p, s, st)
-            });
     });
-    cx.group(tr!("ui-options-distance-and-detail"), |cx| {
-        cx.slider(
-            tr!("common-draw-distance"),
-            tr!("ui-options-objects-beyond-this-distance-are-not-drawn-96-m"),
-            &field!(draw_distance),
-            crate::settings::DRAW_DISTANCE_MIN..=crate::settings::DRAW_DISTANCE_MAX,
-            " m",
-        );
+}
+
+/// Graphics › Quality › World detail: how far and how sharp the world loads.
+fn world_detail(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    let p = cx.p;
+    cx.unfolded().row(
+        tr!("common-draw-distance"),
+        tr!("ui-options-objects-beyond-this-distance-are-not-drawn-96-m"),
+        &field!(draw_distance),
+        |ui, s| {
+            let changed = super::super::slider(
+                ui,
+                &mut s.draw_distance,
+                crate::settings::DRAW_DISTANCE_MIN..=crate::settings::DRAW_DISTANCE_MAX,
+                " m",
+            );
+            // (Savage Viewer) the value held down for the moment by the
+            // progressive loading (settings/draw_stepping.rs), and the
+            // user's it climbs back to; moving the slider ends the steps
+            if let Some(steps) = s.draw_stepping {
+                let note = tr!(
+                    "ui-options-draw-distance-loading",
+                    step = format!("{:.0}", s.draw_distance),
+                    user = format!("{:.0}", steps.user)
+                );
+                ui.label(RichText::new(note).size(11.5).color(p.muted));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+            }
+            changed
+        },
+    );
+    cx.subs(false, |cx| {
         // FSRenderFarClipStepping; its interval in Debug Settings (clean menus)
-        cx.keywords("FSRenderFarClipStepping progressive").toggle(
-            tr!("ui-options-draw-distance-stepping"),
+        cx.keywords("FSRenderFarClipStepping progressive stepping").toggle(
+            tr!("ui-options-progressive-loading"),
             tr!("ui-options-draw-distance-stepping-hint"),
             &field!(draw_distance_stepping),
         );
-        cx.row(
-            tr!("ui-options-level-of-detail-lod"),
-            tr!("ui-options-lod-factor-for-sl-objects-and-meshes-2-by"),
-            &field!(lod_factor),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.lod_factor, 0.5..=4.0)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.125)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        // TreeMeshDetail (panel_preferences_graphics1.xml). From 0, where the
-        // Legacy slider starts at 0.125: 0 turns trees and grass off, as the
-        // Potato level and Debug Settings do (the human's decision,
-        // 2026-11-07)
-        cx.keywords("RenderTreeLODFactor LOD").row(
-            tr!("ui-options-trees"),
-            tr!("ui-options-trees-hint"),
-            &field!(tree_lod_factor),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.tree_lod_factor, 0.0..=1.0)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.125)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        cx.row(
-            tr!("common-particles"),
-            tr!("ui-options-maximum-particles-0-disabled"),
-            &field!(max_particles),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.max_particles, 0..=8192)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(256.0)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
+    });
+    cx.row(
+        tr!("ui-options-level-of-detail-lod"),
+        tr!("ui-options-lod-factor-for-sl-objects-and-meshes-2-by"),
+        &field!(lod_factor),
+        |ui, s| {
+            ui.add(
+                egui::Slider::new(&mut s.lod_factor, 0.5..=4.0)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .step_by(0.125)
+                    .trailing_fill(true),
+            )
+            .changed()
+        },
+    );
+    cx.unfolded().row(
+        tr!("common-particles"),
+        tr!("ui-options-maximum-particles-0-disabled"),
+        &field!(max_particles),
+        |ui, s| {
+            ui.add(
+                egui::Slider::new(&mut s.max_particles, 0..=8192)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .step_by(256.0)
+                    .trailing_fill(true),
+            )
+            .changed()
+        },
+    );
+    let off = cx.s.max_particles == 0;
+    cx.subs(off, |cx| {
         // RenderAttachedParticles (panel_preferences_graphics1.xml)
         cx.keywords("RenderAttachedParticles").toggle(
             tr!("ui-options-attached-particles"),
             tr!("ui-options-attached-particles-hint"),
             &field!(attached_particles),
         );
-        cx.toggle(
-            tr!("ui-options-occlusion"),
-            tr!("ui-options-objects-hidden-behind-others-walls-floors-are-not-drawn"),
-            &field!(occlusion_culling),
-        );
-        cx.toggle(
-            tr!("ui-options-auto-texture-memory"),
-            tr!("ui-options-based-on-detected-video-memory"),
-            &field!(texture_budget_auto),
-        );
-        cx.subs(false, |cx| {
-            if cx.s.texture_budget_auto {
-                let (vram, shared, integrated) = cx.st.vram;
-                let budget = crate::settings::auto_texture_budget(vram, shared, integrated);
-                let gpu = match vram {
-                    Some(v) if !integrated => tr!("ui-options-mb-of-video-memory-detected", value0 = format!("{}", v)),
-                    _ if integrated => tr!("ui-options-integrated-graphics").to_owned(),
-                    _ => tr!("ui-options-video-memory-not-detected").to_owned(),
-                };
-                let p = cx.p;
-                cx.row(tr!("ui-options-texture-memory"), &gpu, &field!(texture_budget_mb), |ui, _| {
-                    ui.label(RichText::new(tr!("status-budget-mb", budget = format!("{}", budget))).color(p.ink));
-                    false
-                });
-            } else {
-                cx.row(
-                    tr!("ui-options-texture-memory"),
-                    tr!("ui-options-video-memory-the-textures-may-use"),
-                    &field!(texture_budget_mb),
-                    |ui, s| {
-                        ui.add(
-                            egui::Slider::new(&mut s.texture_budget_mb, 256..=32768)
-                                .custom_parser(aurora_i18n::parse_number)
-                                .logarithmic(true)
-                                .suffix(tr!("memory-mb-suffix"))
-                                .trailing_fill(true),
-                        )
-                        .changed()
-                    },
-                );
-            }
-        });
-        let label = |v: u16| {
-            if v <= 1 {
-                tr!("common-disabled").to_owned()
-            } else {
-                format!("{v}×")
-            }
-        };
-        let names: Vec<(u16, String)> = [1u16, 2, 4, 8, 16].into_iter().map(|v| (v, label(v))).collect();
-        let choices: Vec<(u16, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
-        cx.combo(
-            tr!("ui-options-anisotropic-filtering"),
-            tr!("ui-options-sharp-textures-viewed-at-an-angle"),
-            &field!(anisotropy),
-            &choices,
-        );
-        // RenderMaxTextureResolution (panel_preferences_graphics1.xml,
-        // FSRestrictMaxTexturePixels): 512, 1024 or 2048 pixels
-        let names: Vec<(u32, String)> = crate::settings::MAX_TEXTURE_RESOLUTIONS
-            .into_iter()
-            .map(|v| (v, tr!("ui-options-texture-resolution-pixels", size = v.to_string())))
-            .collect();
-        let choices: Vec<(u32, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
-        cx.combo(
-            tr!("ui-options-maximum-texture-resolution"),
-            tr!("ui-options-world-textures-load-no-larger-more-fit-before-blurring"),
-            &field!(max_texture_resolution),
-            &choices,
-        );
     });
-    cx.group(tr!("ui-options-avatars"), |cx| {
-        cx.slider(
-            tr!("ui-options-fully-rendered-avatars"),
-            tr!("ui-options-nearest-avatars-are-fully-rendered-others-use-impostors-periodically"),
-            &field!(max_avatars),
-            1..=100,
-            "",
-        );
-        cx.row(
-            tr!("ui-options-maximum-avatar-complexity"),
-            tr!("ui-options-above-this-limit-the-avatar-appears-as-a-gray"),
-            &field!(max_complexity),
-            |ui, s| {
-                use crate::scene::complexity::slider;
-                let mut pos = slider::from_limit(s.max_complexity);
-                let text = |v: f64| {
-                    let limit = slider::to_limit(v.round() as u32);
-                    if limit == 0 {
-                        tr!("ui-options-unlimited").to_owned()
-                    } else {
-                        format!("{} k", limit / 1000)
-                    }
-                };
-                let r = ui.add(
-                    egui::Slider::new(&mut pos, 1..=slider::OFF)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .custom_formatter(move |v, _| text(v))
-                        .trailing_fill(true),
-                );
-                if r.changed() {
-                    s.max_complexity = slider::to_limit(pos);
+    // TreeMeshDetail (panel_preferences_graphics1.xml). From 0, where the
+    // Legacy slider starts at 0.125: 0 turns trees and grass off, as the
+    // Potato level and Debug Settings do (the human's decision,
+    // 2026-11-07)
+    cx.keywords("RenderTreeLODFactor LOD").row(
+        tr!("ui-options-trees"),
+        tr!("ui-options-trees-hint"),
+        &field!(tree_lod_factor),
+        |ui, s| {
+            ui.add(
+                egui::Slider::new(&mut s.tree_lod_factor, 0.0..=1.0)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .step_by(0.125)
+                    .trailing_fill(true),
+            )
+            .changed()
+        },
+    );
+    cx.toggle(
+        tr!("ui-options-occlusion"),
+        tr!("ui-options-objects-hidden-behind-others-walls-floors-are-not-drawn"),
+        &field!(occlusion_culling),
+    );
+}
+
+/// Graphics › Quality › Textures: how sharp they look and the memory they
+/// may use.
+fn textures(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    // RenderMaxTextureResolution (panel_preferences_graphics1.xml,
+    // FSRestrictMaxTexturePixels): 512, 1024 or 2048 pixels
+    let names: Vec<(u32, String)> = crate::settings::MAX_TEXTURE_RESOLUTIONS
+        .into_iter()
+        .map(|v| (v, tr!("ui-options-texture-resolution-pixels", size = v.to_string())))
+        .collect();
+    let choices: Vec<(u32, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
+    cx.combo(
+        tr!("ui-options-maximum-texture-resolution"),
+        tr!("ui-options-world-textures-load-no-larger-more-fit-before-blurring"),
+        &field!(max_texture_resolution),
+        &choices,
+    );
+    cx.unfolded().toggle(
+        tr!("ui-options-auto-texture-memory"),
+        tr!("ui-options-based-on-detected-video-memory"),
+        &field!(texture_budget_auto),
+    );
+    // (Savage Viewer) under its switch, greyed while the memory is chosen
+    // for you
+    let auto = cx.s.texture_budget_auto;
+    cx.subs(auto, |cx| {
+        if cx.s.texture_budget_auto {
+            let (vram, shared, integrated) = cx.st.vram;
+            let budget = crate::settings::auto_texture_budget(vram, shared, integrated);
+            let gpu = match vram {
+                Some(v) if !integrated => tr!("ui-options-mb-of-video-memory-detected", value0 = format!("{}", v)),
+                _ if integrated => tr!("ui-options-integrated-graphics").to_owned(),
+                _ => tr!("ui-options-video-memory-not-detected").to_owned(),
+            };
+            let p = cx.p;
+            cx.row(tr!("ui-options-texture-memory"), &gpu, &field!(texture_budget_mb), |ui, _| {
+                ui.label(RichText::new(tr!("status-budget-mb", budget = format!("{}", budget))).color(p.ink));
+                false
+            });
+        } else {
+            cx.row(
+                tr!("ui-options-texture-memory"),
+                tr!("ui-options-video-memory-the-textures-may-use"),
+                &field!(texture_budget_mb),
+                |ui, s| {
+                    ui.add(
+                        egui::Slider::new(&mut s.texture_budget_mb, 256..=32768)
+                            .custom_parser(aurora_i18n::parse_number)
+                            .logarithmic(true)
+                            .suffix(tr!("memory-mb-suffix"))
+                            .trailing_fill(true),
+                    )
+                    .changed()
+                },
+            );
+        }
+    });
+    let label = |v: u16| {
+        if v <= 1 {
+            tr!("common-disabled").to_owned()
+        } else {
+            format!("{v}×")
+        }
+    };
+    let names: Vec<(u16, String)> = [1u16, 2, 4, 8, 16].into_iter().map(|v| (v, label(v))).collect();
+    let choices: Vec<(u16, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
+    cx.combo(
+        tr!("ui-options-anisotropic-filtering"),
+        tr!("ui-options-sharp-textures-viewed-at-an-angle"),
+        &field!(anisotropy),
+        &choices,
+    );
+}
+
+/// Graphics › Quality › Avatars: how many draw in full, and how.
+fn avatars(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.slider(
+        tr!("ui-options-fully-rendered-avatars"),
+        tr!("ui-options-nearest-avatars-are-fully-rendered-others-use-impostors-periodically"),
+        &field!(max_avatars),
+        1..=100,
+        "",
+    );
+    cx.unfolded().row(
+        tr!("ui-options-maximum-avatar-complexity"),
+        tr!("ui-options-above-this-limit-the-avatar-appears-as-a-gray"),
+        &field!(max_complexity),
+        |ui, s| {
+            use crate::scene::complexity::slider;
+            let mut pos = slider::from_limit(s.max_complexity);
+            let text = |v: f64| {
+                let limit = slider::to_limit(v.round() as u32);
+                if limit == 0 {
+                    tr!("ui-options-unlimited").to_owned()
+                } else {
+                    format!("{} k", limit / 1000)
                 }
-                r.changed()
-            },
-        );
+            };
+            let r = ui.add(
+                egui::Slider::new(&mut pos, 1..=slider::OFF)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .custom_formatter(move |v, _| text(v))
+                    .trailing_fill(true),
+            );
+            if r.changed() {
+                s.max_complexity = slider::to_limit(pos);
+            }
+            r.changed()
+        },
+    );
+    // the worn surface counts with a complexity limit only (an unlimited
+    // complexity turns it off too, as in the Legacy Viewer)
+    let unlimited = cx.s.max_complexity == 0;
+    cx.subs(unlimited, |cx| {
         cx.row(
             tr!("ui-options-maximum-worn-surface-area"),
             tr!("ui-options-above-this-limit-the-avatar-also-appears-as-a"),
@@ -692,27 +825,9 @@ fn quality(cx: &mut Cx) {
                 .changed()
             },
         );
-        // ShowMyComplexityChanges: a debug setting only in the Legacy
-        // Viewer, a row here next to the limits it is about
-        cx.slider(
-            tr!("ui-options-complexity-notices"),
-            tr!("ui-options-complexity-notices-help"),
-            &field!(complexity_notice_seconds),
-            0..=60,
-            " s",
-        );
-        cx.stepped(
-            tr!("ui-options-loading-avatars"),
-            tr!("ui-options-particle-cloud-until-the-avatar-and-its-attachments-load"),
-            &field!(loading_avatars),
-            &[tr!("ui-options-cloud-bar"), tr!("ui-options-bar-only"), tr!("common-nothing")],
-        );
-        cx.toggle(
-            tr!("ui-options-avatar-cache"),
-            tr!("ui-options-avatar-cache-help"),
-            &field!(avatar_cache),
-        );
-        cx.stepped(
+        // (not greyed without a limit: "Friends only" hides the others
+        // whatever the limit, scene/complexity.rs `too_complex`)
+        cx.live(true).stepped(
             tr!("ui-options-limit-applied"),
             tr!("ui-options-always-fully-render-friends-or-fully-render-only-friends"),
             &field!(complexity_mode),
@@ -722,46 +837,50 @@ fn quality(cx: &mut Cx) {
                 tr!("ui-options-friends-only"),
             ],
         );
-        cx.toggle(
-            tr!("ui-options-avatar-physics"),
-            tr!("ui-options-avatar-physics-help"),
-            &field!(avatar_physics),
-        );
-        let off = !cx.s.avatar_physics;
-        cx.subs(off, |cx| {
-            cx.row(
-                tr!("ui-options-avatar-physics-detail"),
-                tr!("ui-options-avatar-physics-detail-help"),
-                &field!(avatar_physics_detail),
-                |ui, s| {
-                    ui.add(
-                        egui::Slider::new(&mut s.avatar_physics_detail, 0.0..=1.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .step_by(0.05)
-                            .fixed_decimals(2)
-                            .trailing_fill(true),
-                    )
-                    .changed()
-                },
-            );
-        });
     });
-    // the photo window's own switch, also here: a PC that crashes as soon
-    // as the window opens with it on can still turn it off
-    cx.group(tr!("photo-title"), |cx| {
-        cx.toggle(tr!("photo-quality"), tr!("photo-quality-hint"), &field!(snapshot.quality));
-        cx.toggle(
-            tr!("photo-quality-off-after-crash"),
-            tr!("photo-quality-off-after-crash-help"),
-            &field!(snapshot.quality_off_after_crash),
-        );
-        // Savage Viewer's own: the photo's looks kept on the world view
-        cx.toggle(
-            tr!("photo-looks-always"),
-            tr!("photo-looks-always-hint"),
-            &field!(snapshot.looks_always),
+    cx.stepped(
+        tr!("ui-options-loading-avatars"),
+        tr!("ui-options-particle-cloud-until-the-avatar-and-its-attachments-load"),
+        &field!(loading_avatars),
+        &[tr!("ui-options-cloud-bar"), tr!("ui-options-bar-only"), tr!("common-nothing")],
+    );
+    cx.unfolded().toggle(
+        tr!("ui-options-avatar-physics"),
+        tr!("ui-options-avatar-physics-help"),
+        &field!(avatar_physics),
+    );
+    let off = !cx.s.avatar_physics;
+    cx.subs(off, |cx| {
+        cx.row(
+            tr!("ui-options-avatar-physics-detail"),
+            tr!("ui-options-avatar-physics-detail-help"),
+            &field!(avatar_physics_detail),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.avatar_physics_detail, 0.0..=1.0)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .step_by(0.05)
+                        .fixed_decimals(2)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
         );
     });
+    cx.toggle(
+        tr!("ui-options-avatar-cache"),
+        tr!("ui-options-avatar-cache-help"),
+        &field!(avatar_cache),
+    );
+    // ShowMyComplexityChanges: a debug setting only in the Legacy
+    // Viewer, a row here next to the limits it is about
+    cx.slider(
+        tr!("ui-options-complexity-notices"),
+        tr!("ui-options-complexity-notices-help"),
+        &field!(complexity_notice_seconds),
+        0..=60,
+        " s",
+    );
 }
 
 fn light(cx: &mut Cx) {
@@ -784,87 +903,9 @@ fn light(cx: &mut Cx) {
     });
     shadows(cx);
     corner_shading(cx);
-    cx.group(tr!("ui-options-exposure-and-glow"), |cx| {
-        // greyed without HDR, as RenderExposure in the Legacy Viewer
-        // (LLFloaterPreference::refreshEnabledState)
-        let hdr = cx.s.hdr_emissive;
-        cx.row(tr!("ui-options-exposure"), "", &field!(exposure), |ui, s| {
-            let r = ui.add_enabled_ui(hdr, |ui| {
-                ui.add(
-                    egui::Slider::new(&mut s.exposure, 0.25..=4.0)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .logarithmic(true)
-                        .trailing_fill(true),
-                )
-                .changed()
-            });
-            r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
-            r.inner
-        });
-        // (Savage Viewer) "Lock brightness": the automatic exposure held
-        // where it is, the viewfinder's AE-L kept everywhere (its key, L,
-        // is a shortcut of the viewer). Greyed without HDR, like Exposure:
-        // there is no automatic exposure to hold then. The value held is
-        // the renderer's to give (`App::exposure_lock_frame`): a lock
-        // turned on here starts without one.
-        let p = cx.p;
-        cx.keywords("AE-L exposure auto L").row(
-            tr!("light-lock-brightness"),
-            tr!("light-lock-brightness-help"),
-            &fields!(exposure_lock, exposure_lock_value),
-            |ui, s| {
-                let r = ui.add_enabled_ui(hdr, |ui| toggle(ui, &p, &mut s.exposure_lock));
-                r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
-                if r.inner {
-                    s.exposure_lock_value = 0.0;
-                }
-                r.inner
-            },
-        );
-        // Savage Viewer's own, after Black Dragon's RenderGlobalLightStrength
-        cx.keywords("sun moon Black Dragon RenderGlobalLightStrength").row(
-            tr!("ui-options-light-strength"),
-            tr!("ui-options-light-strength-help"),
-            &field!(light_strength),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.light_strength, crate::settings::LIGHT_STRENGTH_RANGE)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .logarithmic(true)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        // Savage Viewer's own: the picture's colour, drawn last (post.wgsl)
-        cx.keywords("colour color vivid").row(
-            tr!("ui-options-vibrance"),
-            tr!("ui-options-vibrance-help"),
-            &field!(vibrance),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.vibrance, crate::settings::VIBRANCE_RANGE)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.01)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        cx.keywords("colour color gray grey black white").row(
-            tr!("ui-options-saturation"),
-            tr!("ui-options-saturation-help"),
-            &field!(saturation),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.saturation, crate::settings::SATURATION_RANGE)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.01)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
+    // (Savage Viewer) the exposure and the picture's colour moved to the
+    // Color tab, beside the HDR switch that unlocks Exposure
+    cx.group(tr!("ui-options-glow-and-bloom"), |cx| {
         cx.toggle(
             tr!("ui-options-glow"),
             tr!("ui-options-glow-around-glowing-faces-as-in-firestorm"),
@@ -1412,6 +1453,103 @@ fn reflections_and_water(cx: &mut Cx) {
     });
 }
 
+/// (Savage Viewer) Graphics › Color: the picture's brightness and colour,
+/// then HDR and Emissive with what it unlocks under it, then the world
+/// filters. Exposure was on Light and the switch that unlocks it on Image;
+/// they sit together here. The rows are those of before, moved.
+fn color(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.group(tr!("ui-options-brightness-and-color"), |cx| {
+        // greyed without HDR, as RenderExposure in the Legacy Viewer
+        // (LLFloaterPreference::refreshEnabledState)
+        let hdr = cx.s.hdr_emissive;
+        cx.row(
+            tr!("ui-options-exposure"),
+            tr!("ui-options-exposure-help"),
+            &field!(exposure),
+            |ui, s| {
+                let r = ui.add_enabled_ui(hdr, |ui| {
+                    ui.add(
+                        egui::Slider::new(&mut s.exposure, 0.25..=4.0)
+                            .custom_parser(aurora_i18n::parse_number)
+                            .logarithmic(true)
+                            .trailing_fill(true),
+                    )
+                    .changed()
+                });
+                r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
+                r.inner
+            },
+        );
+        // (Savage Viewer) "Lock brightness": the automatic exposure held
+        // where it is, the viewfinder's AE-L kept everywhere (its key, L,
+        // is a shortcut of the viewer). Greyed without HDR, like Exposure:
+        // there is no automatic exposure to hold then. The value held is
+        // the renderer's to give (`App::exposure_lock_frame`): a lock
+        // turned on here starts without one.
+        let p = cx.p;
+        cx.keywords("AE-L exposure auto L").row(
+            tr!("light-lock-brightness"),
+            tr!("light-lock-brightness-help"),
+            &fields!(exposure_lock, exposure_lock_value),
+            |ui, s| {
+                let r = ui.add_enabled_ui(hdr, |ui| toggle(ui, &p, &mut s.exposure_lock));
+                r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
+                if r.inner {
+                    s.exposure_lock_value = 0.0;
+                }
+                r.inner
+            },
+        );
+        // Savage Viewer's own, after Black Dragon's RenderGlobalLightStrength
+        cx.keywords("sun moon Black Dragon RenderGlobalLightStrength").row(
+            tr!("ui-options-light-strength"),
+            tr!("ui-options-light-strength-help"),
+            &field!(light_strength),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.light_strength, crate::settings::LIGHT_STRENGTH_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .logarithmic(true)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+        // Savage Viewer's own: the picture's colour, drawn last (post.wgsl)
+        cx.keywords("colour color vivid").row(
+            tr!("ui-options-vibrance"),
+            tr!("ui-options-vibrance-help"),
+            &field!(vibrance),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.vibrance, crate::settings::VIBRANCE_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .step_by(0.01)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+        cx.keywords("colour color gray grey black white").row(
+            tr!("ui-options-saturation"),
+            tr!("ui-options-saturation-help"),
+            &field!(saturation),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.saturation, crate::settings::SATURATION_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .step_by(0.01)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+    });
+    hdr_and_tone_mapping(cx);
+    world_look(cx);
+}
+
 fn image(cx: &mut Cx) {
     use aurora_i18n::tr;
     cx.group(tr!("ui-options-anti-aliasing"), |cx| {
@@ -1480,11 +1618,19 @@ fn image(cx: &mut Cx) {
             "%",
         );
     });
-    cx.group(tr!("ui-options-color-and-sharpness"), |cx| {
+}
+
+/// HDR and Emissive (RenderDisableVintageMode) and what it unlocks: the
+/// tone mapping, its mix and the sharpening.
+fn hdr_and_tone_mapping(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.group(tr!("ui-options-hdr-and-tone-mapping"), |cx| {
         // "HDR and Emissive" (RenderDisableVintageMode): off, the tone
         // mapping, its mix and the sharpening are greyed, as in
         // LLFloaterPreference::refreshEnabledState
-        cx.keywords("HDR Emissive Vintage").toggle(
+        // (Savage Viewer) what it unlocks shows under it, greyed while it
+        // is off, instead of beside it
+        cx.keywords("HDR Emissive Vintage").unfolded().toggle(
             tr!("ui-options-hdr-emissive"),
             tr!("ui-options-hdr-emissive-help"),
             &field!(hdr_emissive),
@@ -1498,67 +1644,67 @@ fn image(cx: &mut Cx) {
         } else {
             tr!("ui-options-needs-hdr-emissive")
         };
-        cx.keywords("ACES Khronos PBR Neutral").row(
-            tr!("ui-options-tone-mapping"),
-            tr!("ui-options-tone-mapping-help"),
-            &field!(tonemapper),
-            |ui, s| {
-                let mut changed = false;
-                ui.add_enabled_ui(mapped, |ui| {
-                    changed = super::super::combo(ui, &mut s.tonemapper, &[(0, tr!("ui-options-khronos-pbr-neutral")), (1, "ACES")]);
-                })
-                .response
-                .on_disabled_hover_text(why);
-                changed
-            },
-        );
-        cx.row(
-            tr!("ui-options-tone-mapping-mix"),
-            tr!("ui-options-tone-mapping-mix-help"),
-            &field!(tonemap_mix),
-            |ui, s| {
-                let r = ui.add_enabled_ui(mapped, |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut s.tonemap_mix, 0.0..=1.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .step_by(0.1)
-                            .fixed_decimals(1)
-                            .trailing_fill(true),
-                    )
-                    .changed()
-                });
-                r.response.on_disabled_hover_text(why);
-                r.inner
-            },
-        );
-        cx.row(
-            tr!("ui-options-sharpness"),
-            tr!("ui-options-enhances-fine-details-amd-cas-0-4-as-in"),
-            &field!(sharpen),
-            |ui, s| {
-                // FSR's RCAS takes its place: both on top of each other
-                // turn FSR's faint sub-pixel pattern into a visible one
-                let fsr = s.antialiasing == 7;
-                let r = ui.add_enabled_ui(hdr && !fsr, |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut s.sharpen, 0.0..=1.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .step_by(0.05)
-                            .trailing_fill(true),
-                    )
-                    .changed()
-                });
-                r.response.on_disabled_hover_text(if fsr {
-                    tr!("ui-options-sharpness-off-with-fsr")
-                } else {
-                    tr!("ui-options-needs-hdr-emissive")
-                });
-                r.inner
-            },
-        );
+        cx.subs(!hdr, |cx| {
+            cx.keywords("ACES Khronos PBR Neutral").row(
+                tr!("ui-options-tone-mapping"),
+                tr!("ui-options-tone-mapping-help"),
+                &field!(tonemapper),
+                |ui, s| {
+                    let mut changed = false;
+                    ui.add_enabled_ui(mapped, |ui| {
+                        changed = super::super::combo(ui, &mut s.tonemapper, &[(0, tr!("ui-options-khronos-pbr-neutral")), (1, "ACES")]);
+                    })
+                    .response
+                    .on_disabled_hover_text(why);
+                    changed
+                },
+            );
+            cx.row(
+                tr!("ui-options-tone-mapping-mix"),
+                tr!("ui-options-tone-mapping-mix-help"),
+                &field!(tonemap_mix),
+                |ui, s| {
+                    let r = ui.add_enabled_ui(mapped, |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut s.tonemap_mix, 0.0..=1.0)
+                                .custom_parser(aurora_i18n::parse_number)
+                                .step_by(0.1)
+                                .fixed_decimals(1)
+                                .trailing_fill(true),
+                        )
+                        .changed()
+                    });
+                    r.response.on_disabled_hover_text(why);
+                    r.inner
+                },
+            );
+            cx.row(
+                tr!("ui-options-sharpness"),
+                tr!("ui-options-enhances-fine-details-amd-cas-0-4-as-in"),
+                &field!(sharpen),
+                |ui, s| {
+                    // FSR's RCAS takes its place: both on top of each other
+                    // turn FSR's faint sub-pixel pattern into a visible one
+                    let fsr = s.antialiasing == 7;
+                    let r = ui.add_enabled_ui(hdr && !fsr, |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut s.sharpen, 0.0..=1.0)
+                                .custom_parser(aurora_i18n::parse_number)
+                                .step_by(0.05)
+                                .trailing_fill(true),
+                        )
+                        .changed()
+                    });
+                    r.response.on_disabled_hover_text(if fsr {
+                        tr!("ui-options-sharpness-off-with-fsr")
+                    } else {
+                        tr!("ui-options-needs-hdr-emissive")
+                    });
+                    r.inner
+                },
+            );
+        });
     });
-    world_look(cx);
-    depth_of_field(cx);
 }
 
 /// The world's own filters (`snapshot::looks::WorldLook`): switched on here,

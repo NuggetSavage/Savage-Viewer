@@ -1,4 +1,6 @@
-//! Named graphics controls shared with the FPS hover list.
+//! Named graphics controls shared with the FPS hover list: the manager of
+//! Graphics › Quality and (Savage Viewer) the profile bar under every
+//! Graphics tab, one editor and one set of confirmations for both.
 
 use super::{OptionsResult, OptionsUi};
 use crate::graphics_presets::foreign;
@@ -147,27 +149,9 @@ fn profiles(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, st: &mut OptionsUi
     }
     let current = saved::choices(s);
     let selected = saved::selected(s).map(str::to_owned);
-    let label = match selected.as_deref() {
-        Some(name) if !s.graphics_saved[name].same_as(s) => tr!("graphics-saved-modified", name = name.to_owned()),
-        Some(name) => name.to_owned(),
-        None => tr!("ui-options-preset-custom").to_owned(),
-    };
+    let label = current_label(s);
     ui.horizontal(|ui| {
-        let actions_width: f32 = [tr!("common-save"), tr!("graphics-saved-save-as")]
-            .into_iter()
-            .map(|label| {
-                ui.painter()
-                    .layout_no_wrap(
-                        label.to_owned(),
-                        egui::TextStyle::Button.resolve(ui.style()),
-                        ui.visuals().text_color(),
-                    )
-                    .size()
-                    .x
-                    + ui.spacing().button_padding.x * 2.0
-                    + ui.spacing().item_spacing.x
-            })
-            .sum();
+        let actions_width = save_buttons_width(ui);
         // (Savage Viewer) and the presets folder's button, 20 points
         let actions_width = actions_width + 20.0 + ui.spacing().item_spacing.x;
         let list_width = (ui.available_width() - actions_width).clamp(64.0, 260.0);
@@ -285,22 +269,98 @@ fn profiles(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, st: &mut OptionsUi
             // Use the response's real popup ID, including ComboBox's salt.
             egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&list.response));
         }
-        if ui.add_enabled(selected.is_some(), egui::Button::new(tr!("common-save"))).clicked() {
-            changed |= saved::save_selected(s);
-            editor.report = None;
-            if let Some((name, profile)) = saved::selected(s).and_then(|name| s.graphics_saved.get_key_value(name)) {
-                foreign::save_profile(name, profile);
-            }
-            editor.foreign_read = None;
-        }
-        if ui.button(tr!("graphics-saved-save-as")).clicked() {
-            editor.request_save_as(s);
-        }
+        changed |= save_buttons(ui, s, editor, selected.is_some());
         if widgets::icon_button(ui, p, "folder-filled", tr!("graphics-foreign-folder-tip"), true) {
             foreign::open_dir();
             editor.foreign_read = None;
         }
     });
+    changed
+}
+
+/// The name shown for the settings: the selected profile's, marked
+/// "(modified)" when the settings differ from it, or Custom.
+fn current_label(s: &Settings) -> String {
+    match saved::selected(s) {
+        Some(name) if !s.graphics_saved[name].same_as(s) => tr!("graphics-saved-modified", name = name.to_owned()),
+        Some(name) => name.to_owned(),
+        None => tr!("ui-options-preset-custom").to_owned(),
+    }
+}
+
+/// The room Save and Save as… take, their spacing included.
+fn save_buttons_width(ui: &egui::Ui) -> f32 {
+    [tr!("common-save"), tr!("graphics-saved-save-as")]
+        .into_iter()
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap(
+                    label.to_owned(),
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    ui.visuals().text_color(),
+                )
+                .size()
+                .x
+                + ui.spacing().button_padding.x * 2.0
+                + ui.spacing().item_spacing.x
+        })
+        .sum()
+}
+
+/// Save (the selected profile, and its file) and Save as… (a name asked
+/// in `confirm`).
+fn save_buttons(ui: &mut egui::Ui, s: &mut Settings, editor: &mut Editor, selected: bool) -> bool {
+    let mut changed = false;
+    if ui.add_enabled(selected, egui::Button::new(tr!("common-save"))).clicked() {
+        changed |= saved::save_selected(s);
+        editor.report = None;
+        if let Some((name, profile)) = saved::selected(s).and_then(|name| s.graphics_saved.get_key_value(name)) {
+            foreign::save_profile(name, profile);
+        }
+        editor.foreign_read = None;
+    }
+    if ui.button(tr!("graphics-saved-save-as")).clicked() {
+        editor.request_save_as(s);
+    }
+    changed
+}
+
+/// (Savage Viewer) The profile bar under every Graphics tab: the profile in
+/// use, "(modified)" once the settings differ from it, the list to switch to
+/// another, Save and Save as…. Deleting, the presets folder and its files
+/// stay with the manager of Graphics › Quality.
+pub(super) fn bar(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, st: &mut OptionsUi) -> bool {
+    let mut changed = false;
+    let editor = &mut st.saved_graphics;
+    let current = saved::choices(s);
+    let selected = saved::selected(s).is_some();
+    let label = current_label(s);
+    let help = tr!("graphics-profile-bar-help");
+    ui.label(RichText::new(tr!("graphics-profile-bar")).color(p.muted))
+        .on_hover_text(help);
+    let list_width = (ui.available_width() - save_buttons_width(ui)).clamp(64.0, 260.0);
+    egui::ComboBox::from_id_salt("saved_graphics_bar")
+        .width(list_width)
+        .truncate()
+        .selected_text(label)
+        .show_ui(ui, |ui| {
+            for (name, active) in &current {
+                let row = ui
+                    .add(egui::Button::selectable(*active, name.as_str()).truncate())
+                    .on_hover_text(name);
+                if row.clicked() {
+                    changed |= saved::select(s, name);
+                    editor.report = None;
+                    ui.close();
+                }
+            }
+            if current.is_empty() {
+                ui.label(tr!("graphics-saved-empty"));
+            }
+        })
+        .response
+        .on_hover_text(help);
+    changed |= save_buttons(ui, s, editor, selected);
     changed
 }
 
@@ -587,5 +647,46 @@ mod tests {
         bin(&mut frames, &mut s, &mut st, "Night");
         button(&mut frames, &mut s, &mut st, tr!("common-delete"));
         assert!(saved::selected(&s).is_none(), "deleting the selected profile clears its identity");
+    }
+
+    /// (Savage Viewer) The bar under the Graphics tabs names the profile in
+    /// use, marks it modified once a setting moves, and Save keeps the
+    /// change in it, as the manager's Save does.
+    #[test]
+    fn the_profile_bar_names_the_profile_and_saves_it() {
+        let p = crate::theme::Theme::default().palette();
+        let run = |frames: &mut Frames, s: &mut Settings, st: &mut OptionsUi, events: Vec<egui::Event>| {
+            frames.run(events, |ui| {
+                ui.set_width(700.0);
+                ui.horizontal(|ui| {
+                    bar(ui, &p, s, st);
+                });
+                confirm(ui.ctx(), &p, s, st, &mut OptionsResult::default(), true);
+            })
+        };
+        let mut frames = Frames::new();
+        let mut s = Settings::default();
+        let mut st = OptionsUi::default();
+        s.graphics_saved.insert("Night".into(), Saved::capture(&s));
+        assert!(saved::select(&mut s, "Night"));
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            texts = run(&mut frames, &mut s, &mut st, vec![]);
+        }
+        assert!(texts.iter().any(|t| t.source == "Night"), "the profile in use");
+        s.draw_distance = 200.0;
+        for _ in 0..2 {
+            texts = run(&mut frames, &mut s, &mut st, vec![]);
+        }
+        assert!(
+            texts.iter().any(|t| t.source == tr!("graphics-saved-modified", name = "Night")),
+            "marked modified"
+        );
+        let save = texts.iter().find(|t| t.source == tr!("common-save")).expect("Save").rect.center();
+        run(&mut frames, &mut s, &mut st, vec![egui::Event::PointerMoved(save)]);
+        run(&mut frames, &mut s, &mut st, vec![click(save, true)]);
+        run(&mut frames, &mut s, &mut st, vec![click(save, false)]);
+        assert_eq!(s.graphics_saved["Night"].quality.draw_distance, 200.0);
+        assert_eq!(saved::selected(&s), Some("Night"));
     }
 }

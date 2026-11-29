@@ -54,6 +54,7 @@
 //!     softening and the glow's strength and width.
 
 use super::cx::{Cx, Mode, Nothing, field};
+use super::pages::graphics::tab;
 use super::{OptionsResult, OptionsUi, Page, pages, run_ui};
 use crate::snapshot::light::{EXPOSURE, PhotoLight, photo_level};
 use crate::ui::widgets;
@@ -120,36 +121,39 @@ type Row = (Page, usize, &'static str);
 /// Legacy order (floater_phototools.xml): Screen Space Reflections,
 /// Mirrors, the probe level, the probe draw distance.
 const REFLECTIONS: &[Row] = &[
-    (Page::Graphics, 3, "ssr"),
-    (Page::Graphics, 3, "mirrors"),
-    (Page::Graphics, 3, "reflection_probes"),
-    (Page::Graphics, 3, "probe_range"),
+    (Page::Graphics, tab::REFLECTIONS, "ssr"),
+    (Page::Graphics, tab::REFLECTIONS, "mirrors"),
+    (Page::Graphics, tab::REFLECTIONS, "reflection_probes"),
+    (Page::Graphics, tab::REFLECTIONS, "probe_range"),
 ];
 
 /// The Legacy sliders: Draw Dist., Avi Count, Avi Physics, Particle Cnt.,
 /// Object Detail, Tree Detail, Sharpening, Exposure.
 const GENERAL_RENDER: &[Row] = &[
-    (Page::Graphics, 0, "draw_distance"),
-    (Page::Graphics, 0, "max_avatars"),
-    (Page::Graphics, 0, "avatar_physics_detail"),
-    (Page::Graphics, 0, "max_particles"),
-    (Page::Graphics, 0, "lod_factor"),
-    (Page::Graphics, 0, "tree_lod_factor"),
-    (Page::Graphics, 4, "sharpen"),
-    (Page::Graphics, 1, "exposure"),
+    (Page::Graphics, tab::QUALITY, "draw_distance"),
+    (Page::Graphics, tab::QUALITY, "max_avatars"),
+    (Page::Graphics, tab::QUALITY, "avatar_physics_detail"),
+    (Page::Graphics, tab::QUALITY, "max_particles"),
+    (Page::Graphics, tab::QUALITY, "lod_factor"),
+    (Page::Graphics, tab::QUALITY, "tree_lod_factor"),
+    (Page::Graphics, tab::COLOR, "sharpen"),
+    (Page::Graphics, tab::COLOR, "exposure"),
 ];
 
 /// "Render only Objects visible to the Camera" and "Render Particles
 /// Attached to other Avatars".
-const RENDER_OPTIONS: &[Row] = &[(Page::Graphics, 0, "occlusion_culling"), (Page::Graphics, 0, "attached_particles")];
+const RENDER_OPTIONS: &[Row] = &[
+    (Page::Graphics, tab::QUALITY, "occlusion_culling"),
+    (Page::Graphics, tab::QUALITY, "attached_particles"),
+];
 
 /// Antialiasing, Anisotropic Filtering, Max Texture Resolution, Avatar
 /// Display.
 const IMAGE_QUALITY: &[Row] = &[
-    (Page::Graphics, 4, "antialiasing"),
-    (Page::Graphics, 0, "anisotropy"),
-    (Page::Graphics, 0, "max_texture_resolution"),
-    (Page::Graphics, 0, "complexity_mode"),
+    (Page::Graphics, tab::IMAGE, "antialiasing"),
+    (Page::Graphics, tab::QUALITY, "anisotropy"),
+    (Page::Graphics, tab::QUALITY, "max_texture_resolution"),
+    (Page::Graphics, tab::QUALITY, "complexity_mode"),
 ];
 
 /// Shadow Detail, "Enable Attached Lights (Face Lights)", then the nearby
@@ -157,27 +161,27 @@ const IMAGE_QUALITY: &[Row] = &[
 /// shadows is their switch, the quality's step having no row there any
 /// more; the photo window's own control keeps the step's levels.)
 const SHADOWS: &[Row] = &[
-    (Page::Graphics, 1, "shadows"),
-    (Page::Graphics, 1, "projector_shadows"),
-    (Page::Graphics, 1, "others_attached_lights"),
-    (Page::Graphics, 1, "local_light_count"),
+    (Page::Graphics, tab::LIGHT, "shadows"),
+    (Page::Graphics, tab::LIGHT, "projector_shadows"),
+    (Page::Graphics, tab::LIGHT, "others_attached_lights"),
+    (Page::Graphics, tab::LIGHT, "local_light_count"),
 ];
 
 /// "Ambient Occlusion (Depth Perception)" and its method. (Savage Viewer:
 /// Preferences' row for `ssao` is its Strength slider; the quality before
 /// the method, as the Light tab declares them: one pass draws both.)
 const AMBIENT_OCCLUSION: &[Row] = &[
-    (Page::Graphics, 1, "ssao"),
-    (Page::Graphics, 1, "gtao_quality"),
-    (Page::Graphics, 1, "ao_method"),
+    (Page::Graphics, tab::LIGHT, "ssao"),
+    (Page::Graphics, tab::LIGHT, "gtao_quality"),
+    (Page::Graphics, tab::LIGHT, "ao_method"),
 ];
 
 /// "Enable Depth of Field (DoF)", the focus (FSFocusPointFollowsPointer
 /// and its kin) and "Show the focus point" (FSFocusPointRender).
 const DEPTH_OF_FIELD: &[Row] = &[
-    (Page::Graphics, 4, "dof.enabled"),
-    (Page::Graphics, 4, "dof.focus"),
-    (Page::Graphics, 4, "dof.show_focus_point"),
+    (Page::Graphics, tab::CAMERA, "dof.enabled"),
+    (Page::Graphics, tab::CAMERA, "dof.focus"),
+    (Page::Graphics, tab::CAMERA, "dof.show_focus_point"),
 ];
 
 /// The Legacy sliders: View Angle (CameraAngle), Field of View
@@ -185,26 +189,26 @@ const DEPTH_OF_FIELD: &[Row] = &[
 /// (CameraMaxCoF), Resolution (CameraDoFResScale).
 const LENS: &[Row] = &[
     (Page::Camera, 0, "camera.fov"),
-    (Page::Graphics, 4, "dof.reference_fov"),
-    (Page::Graphics, 4, "dof.f_number"),
-    (Page::Graphics, 4, "dof.focal_length"),
-    (Page::Graphics, 4, "dof.transition"),
-    (Page::Graphics, 4, "dof.max_coc"),
-    (Page::Graphics, 4, "dof.quality"),
+    (Page::Graphics, tab::CAMERA, "dof.reference_fov"),
+    (Page::Graphics, tab::CAMERA, "dof.f_number"),
+    (Page::Graphics, tab::CAMERA, "dof.focal_length"),
+    (Page::Graphics, tab::CAMERA, "dof.transition"),
+    (Page::Graphics, tab::CAMERA, "dof.max_coc"),
+    (Page::Graphics, tab::CAMERA, "dof.quality"),
 ];
 
 /// "Enable HDR and Emissive", the tone mapping type and its mix.
 const TONE_MAPPING: &[Row] = &[
-    (Page::Graphics, 4, "hdr_emissive"),
-    (Page::Graphics, 4, "tonemapper"),
-    (Page::Graphics, 4, "tonemap_mix"),
+    (Page::Graphics, tab::COLOR, "hdr_emissive"),
+    (Page::Graphics, tab::COLOR, "tonemapper"),
+    (Page::Graphics, tab::COLOR, "tonemap_mix"),
 ];
 
 /// "Enable Glow Effect" (and Aurora's bloom).
 const GLOW: &[Row] = &[
-    (Page::Graphics, 1, "glow"),
-    (Page::Graphics, 1, "bloom"),
-    (Page::Graphics, 1, "bloom_strength"),
+    (Page::Graphics, tab::LIGHT, "glow"),
+    (Page::Graphics, tab::LIGHT, "bloom"),
+    (Page::Graphics, tab::LIGHT, "bloom_strength"),
 ];
 
 /// A row the photo window overrides: while it is open, the row is the

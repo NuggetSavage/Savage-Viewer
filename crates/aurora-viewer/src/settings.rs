@@ -1630,6 +1630,12 @@ pub struct Settings {
     /// written in their place.
     #[serde(skip)]
     pub photo_held: Option<crate::snapshot::quality::Held>,
+    /// (Savage Viewer) The groups of Preferences that fold (Graphics ›
+    /// Quality, `Cx::folding_group`) left open, by their key: the window
+    /// opens them as they were left. A layout choice, not a setting of the
+    /// world: no row, no reset with the page. The first group alone is
+    /// open by default.
+    pub preferences_open_groups: Vec<String>,
     /// About Land as Firestorm's nine tabs (`ui/land`) instead of the
     /// overview and the settings grouped by intent (`ui/land/aurora`).
     pub classic_about_land: bool,
@@ -3098,6 +3104,8 @@ impl Default for Settings {
             world_map_style: WorldMapStyle::Aurora,
             photo_window: PhotoWindowStyle::Aurora,
             photo_held: None,
+            // (ui/options/pages/graphics.rs `QUALITY_GROUPS`, its first)
+            preferences_open_groups: vec!["graphics.quality.level".to_owned()],
             classic_about_land: false,
             classic_search: false,
             classic_region_estate: false,
@@ -4082,6 +4090,12 @@ impl Settings {
         // show "10 of 8", and a card opened would clamp its strength and
         // switch the world filters on with no edit
         crate::snapshot::looks::sanitize(&mut self.world_look.looks);
+        // (Savage Viewer) the open groups' keys: each once, a few at most
+        // (a file edited by hand cannot grow the list without end)
+        let mut seen = std::collections::HashSet::new();
+        self.preferences_open_groups
+            .retain(|key| key.len() <= 64 && seen.insert(key.clone()));
+        self.preferences_open_groups.truncate(64);
         self.dof.sanitize();
         self.game_control.sanitize();
         self.exposure = self.exposure.clamp(0.25, 4.0);

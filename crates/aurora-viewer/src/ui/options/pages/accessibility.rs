@@ -95,7 +95,7 @@ pub fn page(cx: &mut Cx) {
             &field!(reduce_motion),
         );
         cx.borrow(Page::Chat, 0, &["flash_unread_conversations"]);
-        cx.borrow(Page::Graphics, 4, &["dof.enabled"]);
+        cx.borrow(Page::Graphics, super::graphics::tab::CAMERA, &["dof.enabled"]);
     });
     cx.group(tr!("ui-options-hearing"), |cx| {
         cx.borrow(Page::Sound, 0, &["audio.perceptual_volume"]);

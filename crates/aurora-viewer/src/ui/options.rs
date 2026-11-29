@@ -318,6 +318,7 @@ impl Page {
 /// filters scrolled to (`tonemap`, `keywords`, `voice`…).
 pub fn demo(st: &mut OptionsUi, value: &str) {
     use aurora_i18n::tr;
+    use pages::graphics::tab as graphics;
     let (place, what) = value.split_once(':').unwrap_or((value, ""));
     let (name, tab) = place.split_once('/').unwrap_or((place, ""));
     let Some((page, first)) = Page::parse(name) else {
@@ -326,10 +327,10 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
     st.open(page, tab.parse().unwrap_or(first));
     let row = |page, tab, label| Some((page, tab, label));
     st.reveal = match what {
-        "tonemap" => row(Page::Graphics, 4, tr!("ui-options-tone-mapping")),
-        "occlusion" => row(Page::Graphics, 1, tr!("ui-options-screen-indirect")),
-        "ray-tracing" => row(Page::Graphics, 7, tr!("ui-options-ray-traced-shadows")),
-        "bloom" => row(Page::Graphics, 1, tr!("ui-options-bloom")),
+        "tonemap" => row(Page::Graphics, graphics::COLOR, tr!("ui-options-tone-mapping")),
+        "occlusion" => row(Page::Graphics, graphics::LIGHT, tr!("ui-options-screen-indirect")),
+        "ray-tracing" => row(Page::Graphics, graphics::RAY_TRACING, tr!("ui-options-ray-traced-shadows")),
+        "bloom" => row(Page::Graphics, graphics::LIGHT, tr!("ui-options-bloom")),
         "name-tags" => row(Page::Avatars, 0, tr!("ui-options-show-own-tag")),
         "group-titles" => row(Page::Avatars, 1, tr!("ui-options-group-titles")),
         "plates" => row(Page::Avatars, 0, tr!("ui-options-plate-click")),
@@ -2240,10 +2241,18 @@ fn page_area(
             .hline(line.x_range(), line.center().y, super::widgets::divider_stroke(p));
     }
 
+    // (Savage Viewer) under every Graphics tab, the profile bar: the room
+    // the rows leave it
+    let profile_bar = page == Page::Graphics && !searching && !modified_view;
+    let bottom = if profile_bar {
+        main.bottom() - PROFILE_BAR_H
+    } else {
+        main.bottom()
+    };
     // the rows
     let top = ui.cursor().top();
-    let rows_h = (main.bottom() - top).max(0.0);
-    let rows = Rect::from_min_max(pos2(main.left(), top), main.right_bottom());
+    let rows_h = (bottom - top).max(0.0);
+    let rows = Rect::from_min_max(pos2(main.left(), top), pos2(main.right(), bottom));
     let mode = if searching {
         Mode::Search
     } else if modified_view {
@@ -2304,8 +2313,26 @@ fn page_area(
             }
             ui.add_space(20.0);
         });
+    if profile_bar {
+        let x = ui.max_rect().x_range();
+        let bar = Rect::from_x_y_ranges(x, bottom..=main.bottom());
+        ui.painter()
+            .hline(bar.x_range(), bar.top() + 0.5, super::widgets::divider_stroke(p));
+        let mut bar_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(bar)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if saved_graphics::bar(&mut bar_ui, p, s, st) {
+            r.changed = true;
+        }
+    }
     rows
 }
+
+/// (Savage Viewer) The height of the profile bar under the Graphics tabs
+/// (`saved_graphics::bar`).
+const PROFILE_BAR_H: f32 = 40.0;
 
 fn footer_bar(ui: &mut egui::Ui, p: &Palette, st: &mut OptionsUi, footer: Rect, searching: bool, close: &mut bool) {
     ui.painter().hline(

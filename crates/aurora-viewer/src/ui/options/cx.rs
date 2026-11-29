@@ -326,6 +326,12 @@ pub(super) struct Cx<'a> {
     greyed: bool,
     /// A conditional branch retained for search and counting, but hidden on its page.
     hidden_on_page: bool,
+    /// (Savage Viewer) The rows being declared are those of a closed
+    /// `folding_group` on the page: declared, not drawn.
+    folded: bool,
+    /// A row of the closed group was asked for ("Go to", a link, its
+    /// label): the group opens.
+    unfold: bool,
     /// Another page's rows drawn here too (`borrow`): the settings they
     /// edit; the page's other rows, groups and notes are skipped.
     pick: Option<Vec<&'static str>>,
@@ -403,6 +409,8 @@ impl<'a> Cx<'a> {
             drawn: 0,
             greyed: false,
             hidden_on_page: false,
+            folded: false,
+            unfold: false,
             pick: None,
             row_paths: Vec::new(),
             collected: Vec::new(),
@@ -546,9 +554,95 @@ impl<'a> Cx<'a> {
         self.last = None;
     }
 
+    /// (Savage Viewer) A group that folds on a click of its title: closed,
+    /// the title shows `purpose` and the rows are not drawn. `key` names it
+    /// in `Settings::preferences_open_groups`, which keeps the groups left
+    /// open. Only the page folds: the search, the modified view, the
+    /// counts, the resets and a borrowed pass go through its rows as through
+    /// a `group`'s, and a row asked for by "Go to", a link or its label
+    /// opens it.
+    pub fn folding_group(&mut self, key: &str, title: &str, purpose: &str, body: impl FnOnce(&mut Self)) {
+        if self.mode != Mode::Show || self.pick.is_some() {
+            self.group(title, body);
+            return;
+        }
+        self.end_block();
+        self.end_line();
+        let before = std::mem::replace(&mut self.group, title.to_owned());
+        let mut open = self.s.preferences_open_groups.iter().any(|k| k == key);
+        if self.folding_title(key, title, purpose, open) {
+            open = !open;
+            self.set_open(key, open);
+        }
+        self.folded = !open;
+        self.unfold = false;
+        body(self);
+        self.end_block();
+        self.end_line();
+        self.folded = false;
+        if std::mem::take(&mut self.unfold) {
+            // shown from the next frame, where the row lights up
+            self.set_open(key, true);
+            self.ui.ctx().request_discard("preferences group opened");
+        }
+        self.ui.add_space(if open { 14.0 } else { 4.0 });
+        self.group = before;
+        self.greyed = false;
+        self.last = None;
+    }
+
+    fn set_open(&mut self, key: &str, open: bool) {
+        let groups = &mut self.s.preferences_open_groups;
+        groups.retain(|k| k != key);
+        if open {
+            groups.push(key.to_owned());
+        }
+        self.changed = true;
+    }
+
+    /// The title of a `folding_group`: its caret, the small-caps title as a
+    /// `group`'s, the group's purpose while it is closed, and the line. True
+    /// when clicked.
+    fn folding_title(&mut self, key: &str, title: &str, purpose: &str, open: bool) -> bool {
+        let p = self.p;
+        let (rect, _) = self.ui.allocate_exact_size(vec2(self.ui.available_width(), 26.0), Sense::hover());
+        let resp = self
+            .ui
+            .interact(rect, egui::Id::unique(("preferences-fold", self.page, key)), Sense::click());
+        let ink = if resp.hovered() { p.ink } else { p.muted };
+        let caret = if open { "chevron-down" } else { "chevron-right" };
+        crate::ui::widgets::paint_glyph(self.ui.painter(), caret, pos2(rect.left() + 9.0, rect.center().y), 12.0, ink);
+        let font = egui::FontId::new(11.0, crate::ui::fonts::semibold(self.ui.ctx()));
+        let galley = self.ui.painter().layout_no_wrap(title.ui_upper(), font, ink);
+        let text_left = rect.left() + 20.0;
+        crate::ui::widgets::paint_row_text(self.ui.painter(), galley.clone(), text_left, rect.center().y, ink);
+        let mut line_left = text_left + galley.size().x + 10.0;
+        if !open && !purpose.is_empty() && line_left + 40.0 < rect.right() {
+            // cut with an ellipsis where the window is narrow
+            let mut job = egui::text::LayoutJob::simple_singleline(purpose.to_owned(), egui::FontId::proportional(12.0), p.muted);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(rect.right() - line_left);
+            let text = self.ui.painter().layout_job(job);
+            let width = text.size().x;
+            crate::ui::widgets::paint_row_text(self.ui.painter(), text, line_left, rect.center().y, p.muted);
+            line_left += width + 10.0;
+        }
+        if line_left < rect.right() {
+            self.ui
+                .painter()
+                .hline(line_left..=rect.right(), rect.center().y, crate::ui::widgets::divider_stroke(&p));
+        }
+        self.ui.add_space(2.0);
+        let tip = if open {
+            aurora_i18n::tr!("ui-options-group-fold-tip")
+        } else {
+            aurora_i18n::tr!("ui-options-group-unfold-tip")
+        };
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked()
+    }
+
     /// A line of text under the group's title (shown on the page only).
     pub fn note(&mut self, text: &str) {
-        if self.mode != Mode::Show || self.pick.is_some() {
+        if self.mode != Mode::Show || self.pick.is_some() || self.folded {
             return;
         }
         self.end_block();
@@ -565,7 +659,7 @@ impl<'a> Cx<'a> {
     /// mark, then `text`, on the surface of an open cog's block (shown on
     /// the page only).
     pub fn experimental_notice(&mut self, text: &str) {
-        if self.mode != Mode::Show || self.pick.is_some() {
+        if self.mode != Mode::Show || self.pick.is_some() || self.folded {
             return;
         }
         self.end_block();
@@ -643,6 +737,17 @@ impl<'a> Cx<'a> {
             if !paths.iter().any(|p| pick.contains(p)) {
                 return false;
             }
+        }
+        if self.folded {
+            // (Savage Viewer) a row of a closed group: not drawn, unless it
+            // is the one asked for, which opens its group
+            let flashed = self.st.flash.is_some_and(|(target, _)| target.id() == id);
+            let revealed = self
+                .st
+                .reveal
+                .is_some_and(|(page, tab, l)| page == self.page && tab == self.tab && l == label);
+            self.unfold |= flashed || revealed;
+            return false;
         }
         let modified = t.modified(self.s, self.d);
         match self.mode {
@@ -748,7 +853,7 @@ impl<'a> Cx<'a> {
                     self.end_line();
                     self.end_block();
                     self.grid.indent = indent;
-                    if unfolded {
+                    if unfolded && !self.folded {
                         // two in a row read as two blocks, not one
                         self.ui.add_space(6.0);
                     }

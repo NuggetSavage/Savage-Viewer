@@ -4418,6 +4418,7 @@ ui-land-experiences-blocked-experiences = ブロックされた体験：
 ui-land-access-export-completed-and-saved-to = { "エクスポートが完了し、" }{ $path }{ "に保存されました。" }
 ui-land-access-export = エクスポート
 ui-options-exposure = 露出
+ui-options-exposure-help = 画像全体を明るく、または暗くします。ＨＤＲと放射がオンのときに効きます。
 ui-context-eject = 区画から追い出す
 ui-inventory-properties-experience = 体験：
 demo-land-aurora-experience = Savage体験
@@ -4517,7 +4518,6 @@ world-mod-finishing-teleport = テレポートを完了しています…
 build-ui-tools-set = 設定
 build-ui-features-flexibility = 柔軟性
 world-appearance-cop = 警官
-ui-options-smoothness = 滑らかさ
 ui-profile-feed = フィード
 keybinds-down-arrow = 下矢印
 keybinds-right-arrow = 右矢印
@@ -6600,9 +6600,15 @@ ui-options-push-to-talk = プッシュトゥトーク
 build-shapes-pyramid = 四角錐（ピラミッド）
 ui-options-devices = デバイス
 ui-options-quality = 品質
-ui-options-presets = プリセット
 ui-options-preset-level = グラフィックレベル
-ui-options-preset-level-help = 控えめなマシンから高性能なカードまで、下の品質設定を一括で設定します
+ui-options-preset-level-tip =
+    控えめなマシンから高性能なカードまで、グラフィック設定を一括で設定します。
+    ポテト：表示距離64m。影・AO・水面反射なし。HDRオフのため露出と鮮明さは固定されます。
+    低：表示距離96m。影・AO・水面反射はまだなし。HDRオフ。
+    中：表示距離128m。軽いAO、FXAAによるスムージング。影なし。
+    高：表示距離128m。太陽の影、AO、水面反射、SMAA、シャープ化。
+    デラックス (RT)：高に加えて、レイトレーシングによる影と間接光。
+ui-options-preset-level-note = 品質・ライト・色・反射と水面・画像・レイトレーシングの各タブの設定を変えます。グロー、光の強さ、露出、色はそのままです。
 ui-options-preset-potato = ポテト
 ui-options-preset-low = 低
 ui-options-preset-medium = 中
@@ -6614,6 +6620,8 @@ graphics-saved-title = 保存済みグラフィックプロファイル
 graphics-saved-help = プロファイルを選択して適用します。「保存」は選択中のプロファイルを更新し、「名前を付けて保存…」は現在の描画品質とフォトフィルター（「ワールド表示でも適用」の設定を含む）を別の名前で保存します。FPS 制限、垂直同期、ハードウェア、環境設定は変更されません。各プロファイルはプリセットフォルダ内のファイルでもあります（フォルダボタン）。
 graphics-saved-save-as = 名前を付けて保存…
 graphics-saved-modified = { $name }（変更あり）
+graphics-profile-bar = プロファイル
+graphics-profile-bar-help = 使用中の保存済みグラフィックプロファイルです。（変更あり）は保存後に設定が変わったことを示します。「保存」で変更を反映し、「名前を付けて保存…」で新しく作成します。
 parcel-visibility-filter = 区画のフィルタリング
 graphics-saved-name = プロファイル名
 graphics-saved-save = グラフィックプロファイルを保存
@@ -7870,10 +7878,19 @@ ui-options-tab-startup = 起動
 ui-options-aurora-redrawn-windows = 再設計されたウィンドウ
 ui-options-aurora-in-the-world = ワールド内
 ui-options-aurora-water = Savageの水面
-ui-options-distance-and-detail = 距離と詳細
 ui-options-shadows = 影
-ui-options-exposure-and-glow = 露出とグロー
-ui-options-color-and-sharpness = 色と鮮明さ
+ui-options-level-and-profiles = レベルとプロファイル
+ui-options-level-and-profiles-purpose = 画質全体を一度に選ぶ設定と、保存したプロファイル
+ui-options-world-detail = ワールドの詳細
+ui-options-world-detail-purpose = ワールドをどこまで、どれだけ鮮明に読み込むか
+ui-options-textures-purpose = テクスチャの鮮明さと使うメモリの量
+ui-options-avatars-purpose = 完全に表示するアバターの数
+ui-options-photo-purpose = 写真の品質ブーストとフィルター
+ui-options-group-fold-tip = このグループの設定を隠す
+ui-options-group-unfold-tip = このグループの設定を表示
+ui-options-glow-and-bloom = グローとブルーム
+ui-options-brightness-and-color = 明るさと色
+ui-options-hdr-and-tone-mapping = HDRとトーンマッピング
 ui-options-frames-per-second = フレーム／秒
 ui-options-frame-limit = 上限
 ui-options-render-scale = ３Ｄ描画解像度
@@ -16365,8 +16382,9 @@ ui-options-attached-particles = 装着物のパーティクル
 ui-options-attached-particles-hint = アバターが装着しているもののパーティクル（きらめき、煙、炎など）を描画します。
 
 # Preferences › Graphics: progressive draw distance (FSRenderFarClipStepping)
-ui-options-draw-distance-stepping = 描画距離を段階的に広げる
 ui-options-draw-distance-stepping-hint = ログイン後と別のリージョンへのテレポート後、描画距離を32mから始めて設定値まで倍々に広げ、近くのものから読み込みます。
+ui-options-progressive-loading = 段階的な読み込み
+ui-options-draw-distance-loading = 読み込み中：{ $step } / { $user } m
 
 # Panorama viewer (ui/panorama.rs)
 panorama-reset = 表示をリセット

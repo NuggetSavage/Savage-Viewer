@@ -422,8 +422,6 @@ ui-options-about-appearance = Font, text size, colours and skin.
 
 ui-fun-cat-warning-body = What comes next flashes: the whole view changes colour and brightness very quickly, in time with music. It can trigger seizures in people with photosensitive epilepsy, even in someone who never had one.
 
-ui-options-color-and-sharpness = Colour and sharpness
-
 ui-options-crash-github-hint = Forgets the GitHub authorisation kept on this computer for crash reports. It can also be revoked on github.com, in Settings › Applications.
 
 ui-options-all-colors = Every colour
@@ -846,3 +844,5 @@ notecard-lsl-demo =
     ```
 ui-options-vibrance-help = Makes the dull colours stronger and leaves the already vivid ones mostly alone, so skin and bright items do not burn out. 0 changes nothing; below 0 mutes the colours. It is on your photos too, and adds to what a GShade preset does
 ui-options-saturation-help = Makes every colour stronger or weaker by the same amount. 1 changes nothing; 0 is black and white. It is on your photos too
+ui-options-brightness-and-color = Brightness and colour
+ui-options-preset-level-note = Changes rows on the Quality, Light, Colour, Reflections and water, Image and Ray tracing tabs. Keeps your Glow, Light strength, Exposure and colour.

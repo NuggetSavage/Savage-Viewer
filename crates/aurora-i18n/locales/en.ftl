@@ -4492,6 +4492,7 @@ ui-land-experiences-blocked-experiences = Blocked experiences:
 ui-land-access-export-completed-and-saved-to = { "Export completed and saved to " }{ $path }.
 ui-land-access-export = Export
 ui-options-exposure = Exposure
+ui-options-exposure-help = Brightens or darkens the whole picture. Works while HDR and Emissive is on.
 ui-context-eject = Eject from parcel
 ui-inventory-properties-experience = Experience:
 demo-land-aurora-experience = Savage experience
@@ -4591,7 +4592,6 @@ world-mod-finishing-teleport = Finishing teleport…
 build-ui-tools-set = Set
 build-ui-features-flexibility = Flexibility
 world-appearance-cop = Cop
-ui-options-smoothness = Smoothness
 ui-profile-feed = Feed
 keybinds-down-arrow = Down arrow
 keybinds-right-arrow = Right arrow
@@ -6691,9 +6691,15 @@ ui-options-push-to-talk = Push-to-talk
 build-shapes-pyramid = Pyramid
 ui-options-devices = Devices
 ui-options-quality = Quality
-ui-options-presets = Presets
 ui-options-preset-level = Graphics level
-ui-options-preset-level-help = Sets the quality settings below at once, from a modest machine to a strong card
+ui-options-preset-level-tip =
+    Sets the graphics rows at once, from a modest machine to a strong card.
+    Potato: 64 m view. No shadows, AO or water reflections. HDR off, so Exposure and Sharpness lock.
+    Low: 96 m view. Still no shadows, AO or water reflections. HDR off.
+    Medium: 128 m view. Light AO, FXAA smoothing. No shadows.
+    High: 128 m view. Sun shadows, AO, water reflections, SMAA, sharpening.
+    Deluxe (RT): High, plus ray-traced shadows and indirect light.
+ui-options-preset-level-note = Changes rows on the Quality, Light, Color, Reflections and water, Image and Ray tracing tabs. Keeps your Glow, Light strength, Exposure and color.
 ui-options-preset-potato = Potato
 ui-options-preset-low = Low
 ui-options-preset-medium = Medium
@@ -6705,6 +6711,8 @@ graphics-saved-title = Saved graphics profiles
 graphics-saved-help = Select a profile to apply it. Save updates that profile; Save as… stores the current rendering quality and your photo filters, with their Keep on in the world switch, under another name. FPS limits, vertical sync, hardware and environment stay unchanged. Each profile is also a file in the presets folder (the folder button).
 graphics-saved-save-as = Save as…
 graphics-saved-modified = { $name } (modified)
+graphics-profile-bar = Profile
+graphics-profile-bar-help = The saved graphics profile in use. (modified) means a setting changed since it was saved: Save keeps the change in it, Save as… makes a new one.
 parcel-visibility-filter = Parcel filtering
 graphics-saved-name = Profile name
 graphics-saved-save = Save graphics profile
@@ -7977,10 +7985,19 @@ ui-options-tab-startup = Startup
 ui-options-aurora-redrawn-windows = Redrawn windows
 ui-options-aurora-in-the-world = In the world
 ui-options-aurora-water = Savage water
-ui-options-distance-and-detail = Distance and detail
 ui-options-shadows = Shadows
-ui-options-exposure-and-glow = Exposure and glow
-ui-options-color-and-sharpness = Color and sharpness
+ui-options-level-and-profiles = Level and profiles
+ui-options-level-and-profiles-purpose = One choice for the whole picture, and your saved profiles
+ui-options-world-detail = World detail
+ui-options-world-detail-purpose = How far and how sharp the world loads
+ui-options-textures-purpose = How sharp textures look and how much memory they use
+ui-options-avatars-purpose = How many avatars draw in full
+ui-options-photo-purpose = Photo quality boost and looks
+ui-options-group-fold-tip = Hide the settings of this group
+ui-options-group-unfold-tip = Show the settings of this group
+ui-options-glow-and-bloom = Glow and bloom
+ui-options-brightness-and-color = Brightness and color
+ui-options-hdr-and-tone-mapping = HDR and tone mapping
 ui-options-frames-per-second = Frames per second
 ui-options-frame-limit = Limit
 ui-options-render-scale = 3D render scale
@@ -16552,8 +16569,9 @@ ui-options-attached-particles = Particles from worn objects
 ui-options-attached-particles-hint = Draw the particles of what avatars wear: sparkles, smoke, fire.
 
 # Preferences › Graphics: progressive draw distance (FSRenderFarClipStepping)
-ui-options-draw-distance-stepping = Progressive draw distance
 ui-options-draw-distance-stepping-hint = After logging in and after a teleport to another region, the draw distance starts at 32 m and doubles back up to yours, so that what is near loads first.
+ui-options-progressive-loading = Progressive loading
+ui-options-draw-distance-loading = Loading in: { $step } of { $user } m
 
 # Panorama viewer (ui/panorama.rs)
 panorama-reset = Reset the view

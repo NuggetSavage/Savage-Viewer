@@ -40,15 +40,19 @@ pub fn tabs(page: Page) -> Vec<&'static str> {
             aurora_i18n::tr!("ui-options-tab-world-and-interface"),
             aurora_i18n::tr!("common-behavior"),
         ],
+        // (Savage Viewer) in the order of `graphics::tab`, which every
+        // place that names a Graphics tab goes through
         Page::Graphics => vec![
             aurora_i18n::tr!("ui-options-quality"),
             aurora_i18n::tr!("common-light"),
+            aurora_i18n::tr!("common-color"),
             aurora_i18n::tr!("ui-options-tab-sky-and-environment"),
             aurora_i18n::tr!("ui-options-tab-reflections-and-water"),
             aurora_i18n::tr!("common-image"),
-            aurora_i18n::tr!("ui-options-smoothness"),
-            aurora_i18n::tr!("region-parcels"),
+            aurora_i18n::tr!("common-camera"),
             aurora_i18n::tr!("ui-options-tab-ray-tracing"),
+            aurora_i18n::tr!("common-performance"),
+            aurora_i18n::tr!("region-parcels"),
         ],
         Page::Camera => vec![
             aurora_i18n::tr!("common-viewpoint"),

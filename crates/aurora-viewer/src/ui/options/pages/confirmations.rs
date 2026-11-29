@@ -258,7 +258,7 @@ pub fn page(cx: &mut Cx) {
             0,
             &["inventory.warn_task_move", "inventory.warn_scripted_task_move"],
         );
-        cx.borrow(Page::Graphics, 2, &["confirm_no_transfer_settings"]);
+        cx.borrow(Page::Graphics, super::graphics::tab::SKY, &["confirm_no_transfer_settings"]);
         cx.borrow(Page::Protections, 0, &["warn_external_links"]);
         cx.borrow(Page::Chat, 5, &["group_snooze_ask"]);
     });

@@ -12329,6 +12329,11 @@ impl App {
             if !self.egui_ctx.input(|i| i.pointer.any_down()) && self.ik_editor.sync_poser_settings(&mut self.settings.poser) {
                 self.settings.save();
             }
+            // (Savage Viewer) the animation editor's ghost poses, trail and
+            // key default: read once, saved when changed, a drag once it rests
+            if !self.egui_ctx.input(|i| i.pointer.any_down()) && self.ik_editor.sync_anim_fluid_settings(&mut self.settings.anim_fluid) {
+                self.settings.save();
+            }
             let poser = self
                 .ik_editor
                 .pose_layers_with_base(&self.world, |id| self.scene.skeleton_base(&id));

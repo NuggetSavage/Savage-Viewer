@@ -148,6 +148,9 @@ impl Editor {
         ui.add_space(ui.spacing().item_spacing.y);
         self.clip_bone_track_ui(ui, palette, bone);
         ui.add_space(ui.spacing().item_spacing.y);
+        // (Savage Viewer) a key between the one before and the one after
+        self.fluid_tween_ui(ui, palette);
+        ui.add_space(ui.spacing().item_spacing.y);
         let width = clip::equal_width(
             ui,
             2,

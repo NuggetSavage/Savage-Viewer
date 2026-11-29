@@ -1370,6 +1370,10 @@ pub struct Settings {
     pub rlva_enabled: bool,
     pub rlva: crate::world::rlva::preferences::Preferences,
     pub poser: crate::ik_edit::poser::Config,
+    /// Savage Viewer's own: the animation editor's ghost poses, motion
+    /// trail and "New keys are smooth" (`ik_edit::clip::fluid`). Display and
+    /// editing preferences only: no animation holds them.
+    pub anim_fluid: crate::ik_edit::AnimFluidConfig,
     /// The pose stand's lock and last pose (FSPoseStandLock,
     /// FSPoseStandLastSelectedPose).
     pub pose_stand: crate::pose_stand::Settings,
@@ -2885,6 +2889,7 @@ impl Default for Settings {
             rlva_enabled: false,
             rlva: Default::default(),
             poser: Default::default(),
+            anim_fluid: Default::default(),
             pose_stand: Default::default(),
             autoresponse: Default::default(),
             chat_commands: Default::default(),

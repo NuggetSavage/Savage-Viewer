@@ -203,6 +203,8 @@ impl Editor {
         floater.min_size.x = 360.0;
         floater.show(ctx, palette, &mut open, |ui| self.clip_panel_ui(ui, palette, world, frame));
         self.open = open;
+        // (Savage Viewer) asked before a seamless loop replaces keys
+        self.fluid_seamless_confirm_ui(ctx, palette);
         if !self.clip.from_avatar_studio {
             self.studio_timeline_overlay(ctx, palette, world);
         }
@@ -245,7 +247,11 @@ impl Editor {
                         self.couple_ui(ui, palette, world);
                         self.clip_settings_ui(ui, palette);
                     }
-                    ClipTab::Display => self.visibility_ui(ui, palette, world, frame),
+                    ClipTab::Display => {
+                        // (Savage Viewer) ghost poses and motion trail
+                        self.fluid_display_ui(ui, palette);
+                        self.visibility_ui(ui, palette, world, frame);
+                    }
                 }
             });
         // Measure once per frame so wrapped buttons and status lines reserve
@@ -411,6 +417,8 @@ impl Editor {
         });
     }
     fn clip_tracks_ui(&mut self, ui: &mut egui::Ui, palette: &Palette, world: &World, frame: &Frame) {
+        // (Savage Viewer) what a new track's interpolation is
+        self.fluid_smooth_ui(ui, palette);
         let Some(document) = &self.clip.document else { return };
         ui.label(aurora_i18n::tr!("anim-edit-priority-hint"));
         let mut changes = Vec::new();
@@ -628,6 +636,21 @@ impl Editor {
         let response = widgets::switch_labeled(ui, palette, &mut meta.looping, aurora_i18n::tr!("import-loop"));
         changed |= response.changed();
         checkpoint_needed |= checkpoint_on_edit(&response);
+        // (Savage Viewer) the loop's end given the pose of its start; run
+        // after this page's own edits are applied, below
+        let seamless_frames = self.fluid_seamless_frames();
+        let seamless = widgets::action_button_if(
+            ui,
+            palette,
+            "infinity",
+            aurora_i18n::tr!("anim-fluid-seamless"),
+            widgets::ActionKind::Flat,
+            egui::vec2(0.0, ui.spacing().interact_size.y),
+            seamless_frames.is_some(),
+        )
+        .on_hover_text(Self::fluid_seamless_tip(seamless_frames))
+        .on_disabled_hover_text(Self::fluid_seamless_tip(seamless_frames))
+        .clicked();
         let duration = end.saturating_sub(start) as f32 / fps as f32;
         egui::Grid::new("native-animation-timing").num_columns(2).show(ui, |ui| {
             let max_ease = if meta.looping {
@@ -707,6 +730,9 @@ impl Editor {
                 self.authoring = authoring::State::default();
                 self.refresh = true;
             }
+        }
+        if seamless {
+            self.fluid_seamless_request();
         }
     }
     pub(in crate::ik_edit) fn clip_export_ui(&mut self, ui: &mut egui::Ui, palette: &Palette) {

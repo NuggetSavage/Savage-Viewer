@@ -510,194 +510,299 @@ fn parcels(cx: &mut Cx) {
     cx.group(tr!("parcel-environment-title"), parcel_environments);
 }
 
+/// (Savage Viewer) The Quality tab's groups, which fold (`Cx::folding_group`),
+/// by their key in `Settings::preferences_open_groups`; the first is the
+/// one open by default.
+pub const QUALITY_GROUPS: [&str; 5] = [
+    "graphics.quality.level",
+    "graphics.quality.world",
+    "graphics.quality.textures",
+    "graphics.quality.avatars",
+    "graphics.quality.photo",
+];
+
+/// Graphics › Quality. (Savage Viewer) In five groups that fold, each
+/// closed one saying what it is for; a row's settings below it, shown at
+/// once and greyed while it is off. The rows are those of before.
 fn quality(cx: &mut Cx) {
     use aurora_i18n::tr;
-    cx.group(tr!("ui-options-presets"), |cx| {
-        let p = cx.p;
-        cx.wide().keywords(tr!("ui-options-preset-custom")).row_with(
-            tr!("ui-options-preset-level"),
-            tr!("ui-options-preset-level-help"),
-            // a level writes the page's settings: they are the rows below
-            &Nothing,
-            |ui, s, st, _| preset_choice(ui, &p, s, st.ray_tracing),
+    cx.folding_group(
+        QUALITY_GROUPS[0],
+        tr!("ui-options-level-and-profiles"),
+        tr!("ui-options-level-and-profiles-purpose"),
+        |cx| {
+            let p = cx.p;
+            // (the segmented control has no hover of its own per level:
+            // the row's names the five)
+            cx.wide().keywords(tr!("ui-options-preset-custom")).row_with(
+                tr!("ui-options-preset-level"),
+                tr!("ui-options-preset-level-tip"),
+                // a level writes the page's settings: they are the rows below
+                &Nothing,
+                |ui, s, st, _| preset_choice(ui, &p, s, st.ray_tracing),
+            );
+            cx.note(tr!("ui-options-preset-level-note"));
+            cx.below()
+                .row_with(tr!("graphics-saved-title"), tr!("graphics-saved-help"), &Nothing, |ui, s, st, _| {
+                    super::super::saved_graphics::controls(ui, &p, s, st)
+                });
+        },
+    );
+    cx.folding_group(
+        QUALITY_GROUPS[1],
+        tr!("ui-options-world-detail"),
+        tr!("ui-options-world-detail-purpose"),
+        world_detail,
+    );
+    cx.folding_group(
+        QUALITY_GROUPS[2],
+        tr!("common-textures"),
+        tr!("ui-options-textures-purpose"),
+        textures,
+    );
+    cx.folding_group(
+        QUALITY_GROUPS[3],
+        tr!("ui-options-avatars"),
+        tr!("ui-options-avatars-purpose"),
+        avatars,
+    );
+    // the photo window's own switch, also here: a PC that crashes as soon
+    // as the window opens with it on can still turn it off
+    cx.folding_group(QUALITY_GROUPS[4], tr!("photo-title"), tr!("ui-options-photo-purpose"), |cx| {
+        cx.unfolded()
+            .toggle(tr!("photo-quality"), tr!("photo-quality-hint"), &field!(snapshot.quality));
+        let off = !cx.s.snapshot.quality;
+        cx.subs(off, |cx| {
+            cx.toggle(
+                tr!("photo-quality-off-after-crash"),
+                tr!("photo-quality-off-after-crash-help"),
+                &field!(snapshot.quality_off_after_crash),
+            );
+        });
+        // Savage Viewer's own: the photo's looks kept on the world view
+        cx.toggle(
+            tr!("photo-looks-always"),
+            tr!("photo-looks-always-hint"),
+            &field!(snapshot.looks_always),
         );
-        cx.below()
-            .row_with(tr!("graphics-saved-title"), tr!("graphics-saved-help"), &Nothing, |ui, s, st, _| {
-                super::super::saved_graphics::controls(ui, &p, s, st)
-            });
     });
-    cx.group(tr!("ui-options-distance-and-detail"), |cx| {
-        cx.slider(
-            tr!("common-draw-distance"),
-            tr!("ui-options-objects-beyond-this-distance-are-not-drawn-96-m"),
-            &field!(draw_distance),
-            crate::settings::DRAW_DISTANCE_MIN..=crate::settings::DRAW_DISTANCE_MAX,
-            " m",
-        );
+}
+
+/// Graphics › Quality › World detail: how far and how sharp the world loads.
+fn world_detail(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    let p = cx.p;
+    cx.unfolded().row(
+        tr!("common-draw-distance"),
+        tr!("ui-options-objects-beyond-this-distance-are-not-drawn-96-m"),
+        &field!(draw_distance),
+        |ui, s| {
+            let changed = super::super::slider(
+                ui,
+                &mut s.draw_distance,
+                crate::settings::DRAW_DISTANCE_MIN..=crate::settings::DRAW_DISTANCE_MAX,
+                " m",
+            );
+            // (Savage Viewer) the value held down for the moment by the
+            // progressive loading (settings/draw_stepping.rs), and the
+            // user's it climbs back to; moving the slider ends the steps
+            if let Some(steps) = s.draw_stepping {
+                let note = tr!(
+                    "ui-options-draw-distance-loading",
+                    step = format!("{:.0}", s.draw_distance),
+                    user = format!("{:.0}", steps.user)
+                );
+                ui.label(RichText::new(note).size(11.5).color(p.muted));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+            }
+            changed
+        },
+    );
+    cx.subs(false, |cx| {
         // FSRenderFarClipStepping; its interval in Debug Settings (clean menus)
-        cx.keywords("FSRenderFarClipStepping progressive").toggle(
-            tr!("ui-options-draw-distance-stepping"),
+        cx.keywords("FSRenderFarClipStepping progressive stepping").toggle(
+            tr!("ui-options-progressive-loading"),
             tr!("ui-options-draw-distance-stepping-hint"),
             &field!(draw_distance_stepping),
         );
-        cx.row(
-            tr!("ui-options-level-of-detail-lod"),
-            tr!("ui-options-lod-factor-for-sl-objects-and-meshes-2-by"),
-            &field!(lod_factor),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.lod_factor, 0.5..=4.0)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.125)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        // TreeMeshDetail (panel_preferences_graphics1.xml). From 0, where the
-        // Legacy slider starts at 0.125: 0 turns trees and grass off, as the
-        // Potato level and Debug Settings do (the human's decision,
-        // 2026-11-07)
-        cx.keywords("RenderTreeLODFactor LOD").row(
-            tr!("ui-options-trees"),
-            tr!("ui-options-trees-hint"),
-            &field!(tree_lod_factor),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.tree_lod_factor, 0.0..=1.0)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.125)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        cx.row(
-            tr!("common-particles"),
-            tr!("ui-options-maximum-particles-0-disabled"),
-            &field!(max_particles),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.max_particles, 0..=8192)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(256.0)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
+    });
+    cx.row(
+        tr!("ui-options-level-of-detail-lod"),
+        tr!("ui-options-lod-factor-for-sl-objects-and-meshes-2-by"),
+        &field!(lod_factor),
+        |ui, s| {
+            ui.add(
+                egui::Slider::new(&mut s.lod_factor, 0.5..=4.0)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .step_by(0.125)
+                    .trailing_fill(true),
+            )
+            .changed()
+        },
+    );
+    cx.unfolded().row(
+        tr!("common-particles"),
+        tr!("ui-options-maximum-particles-0-disabled"),
+        &field!(max_particles),
+        |ui, s| {
+            ui.add(
+                egui::Slider::new(&mut s.max_particles, 0..=8192)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .step_by(256.0)
+                    .trailing_fill(true),
+            )
+            .changed()
+        },
+    );
+    let off = cx.s.max_particles == 0;
+    cx.subs(off, |cx| {
         // RenderAttachedParticles (panel_preferences_graphics1.xml)
         cx.keywords("RenderAttachedParticles").toggle(
             tr!("ui-options-attached-particles"),
             tr!("ui-options-attached-particles-hint"),
             &field!(attached_particles),
         );
-        cx.toggle(
-            tr!("ui-options-occlusion"),
-            tr!("ui-options-objects-hidden-behind-others-walls-floors-are-not-drawn"),
-            &field!(occlusion_culling),
-        );
-        cx.toggle(
-            tr!("ui-options-auto-texture-memory"),
-            tr!("ui-options-based-on-detected-video-memory"),
-            &field!(texture_budget_auto),
-        );
-        cx.subs(false, |cx| {
-            if cx.s.texture_budget_auto {
-                let (vram, shared, integrated) = cx.st.vram;
-                let budget = crate::settings::auto_texture_budget(vram, shared, integrated);
-                let gpu = match vram {
-                    Some(v) if !integrated => tr!("ui-options-mb-of-video-memory-detected", value0 = format!("{}", v)),
-                    _ if integrated => tr!("ui-options-integrated-graphics").to_owned(),
-                    _ => tr!("ui-options-video-memory-not-detected").to_owned(),
-                };
-                let p = cx.p;
-                cx.row(tr!("ui-options-texture-memory"), &gpu, &field!(texture_budget_mb), |ui, _| {
-                    ui.label(RichText::new(tr!("status-budget-mb", budget = format!("{}", budget))).color(p.ink));
-                    false
-                });
-            } else {
-                cx.row(
-                    tr!("ui-options-texture-memory"),
-                    tr!("ui-options-video-memory-the-textures-may-use"),
-                    &field!(texture_budget_mb),
-                    |ui, s| {
-                        ui.add(
-                            egui::Slider::new(&mut s.texture_budget_mb, 256..=32768)
-                                .custom_parser(aurora_i18n::parse_number)
-                                .logarithmic(true)
-                                .suffix(tr!("memory-mb-suffix"))
-                                .trailing_fill(true),
-                        )
-                        .changed()
-                    },
-                );
-            }
-        });
-        let label = |v: u16| {
-            if v <= 1 {
-                tr!("common-disabled").to_owned()
-            } else {
-                format!("{v}×")
-            }
-        };
-        let names: Vec<(u16, String)> = [1u16, 2, 4, 8, 16].into_iter().map(|v| (v, label(v))).collect();
-        let choices: Vec<(u16, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
-        cx.combo(
-            tr!("ui-options-anisotropic-filtering"),
-            tr!("ui-options-sharp-textures-viewed-at-an-angle"),
-            &field!(anisotropy),
-            &choices,
-        );
-        // RenderMaxTextureResolution (panel_preferences_graphics1.xml,
-        // FSRestrictMaxTexturePixels): 512, 1024 or 2048 pixels
-        let names: Vec<(u32, String)> = crate::settings::MAX_TEXTURE_RESOLUTIONS
-            .into_iter()
-            .map(|v| (v, tr!("ui-options-texture-resolution-pixels", size = v.to_string())))
-            .collect();
-        let choices: Vec<(u32, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
-        cx.combo(
-            tr!("ui-options-maximum-texture-resolution"),
-            tr!("ui-options-world-textures-load-no-larger-more-fit-before-blurring"),
-            &field!(max_texture_resolution),
-            &choices,
-        );
     });
-    cx.group(tr!("ui-options-avatars"), |cx| {
-        cx.slider(
-            tr!("ui-options-fully-rendered-avatars"),
-            tr!("ui-options-nearest-avatars-are-fully-rendered-others-use-impostors-periodically"),
-            &field!(max_avatars),
-            1..=100,
-            "",
-        );
-        cx.row(
-            tr!("ui-options-maximum-avatar-complexity"),
-            tr!("ui-options-above-this-limit-the-avatar-appears-as-a-gray"),
-            &field!(max_complexity),
-            |ui, s| {
-                use crate::scene::complexity::slider;
-                let mut pos = slider::from_limit(s.max_complexity);
-                let text = |v: f64| {
-                    let limit = slider::to_limit(v.round() as u32);
-                    if limit == 0 {
-                        tr!("ui-options-unlimited").to_owned()
-                    } else {
-                        format!("{} k", limit / 1000)
-                    }
-                };
-                let r = ui.add(
-                    egui::Slider::new(&mut pos, 1..=slider::OFF)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .custom_formatter(move |v, _| text(v))
-                        .trailing_fill(true),
-                );
-                if r.changed() {
-                    s.max_complexity = slider::to_limit(pos);
+    // TreeMeshDetail (panel_preferences_graphics1.xml). From 0, where the
+    // Legacy slider starts at 0.125: 0 turns trees and grass off, as the
+    // Potato level and Debug Settings do (the human's decision,
+    // 2026-11-07)
+    cx.keywords("RenderTreeLODFactor LOD").row(
+        tr!("ui-options-trees"),
+        tr!("ui-options-trees-hint"),
+        &field!(tree_lod_factor),
+        |ui, s| {
+            ui.add(
+                egui::Slider::new(&mut s.tree_lod_factor, 0.0..=1.0)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .step_by(0.125)
+                    .trailing_fill(true),
+            )
+            .changed()
+        },
+    );
+    cx.toggle(
+        tr!("ui-options-occlusion"),
+        tr!("ui-options-objects-hidden-behind-others-walls-floors-are-not-drawn"),
+        &field!(occlusion_culling),
+    );
+}
+
+/// Graphics › Quality › Textures: how sharp they look and the memory they
+/// may use.
+fn textures(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    // RenderMaxTextureResolution (panel_preferences_graphics1.xml,
+    // FSRestrictMaxTexturePixels): 512, 1024 or 2048 pixels
+    let names: Vec<(u32, String)> = crate::settings::MAX_TEXTURE_RESOLUTIONS
+        .into_iter()
+        .map(|v| (v, tr!("ui-options-texture-resolution-pixels", size = v.to_string())))
+        .collect();
+    let choices: Vec<(u32, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
+    cx.combo(
+        tr!("ui-options-maximum-texture-resolution"),
+        tr!("ui-options-world-textures-load-no-larger-more-fit-before-blurring"),
+        &field!(max_texture_resolution),
+        &choices,
+    );
+    cx.unfolded().toggle(
+        tr!("ui-options-auto-texture-memory"),
+        tr!("ui-options-based-on-detected-video-memory"),
+        &field!(texture_budget_auto),
+    );
+    // (Savage Viewer) under its switch, greyed while the memory is chosen
+    // for you
+    let auto = cx.s.texture_budget_auto;
+    cx.subs(auto, |cx| {
+        if cx.s.texture_budget_auto {
+            let (vram, shared, integrated) = cx.st.vram;
+            let budget = crate::settings::auto_texture_budget(vram, shared, integrated);
+            let gpu = match vram {
+                Some(v) if !integrated => tr!("ui-options-mb-of-video-memory-detected", value0 = format!("{}", v)),
+                _ if integrated => tr!("ui-options-integrated-graphics").to_owned(),
+                _ => tr!("ui-options-video-memory-not-detected").to_owned(),
+            };
+            let p = cx.p;
+            cx.row(tr!("ui-options-texture-memory"), &gpu, &field!(texture_budget_mb), |ui, _| {
+                ui.label(RichText::new(tr!("status-budget-mb", budget = format!("{}", budget))).color(p.ink));
+                false
+            });
+        } else {
+            cx.row(
+                tr!("ui-options-texture-memory"),
+                tr!("ui-options-video-memory-the-textures-may-use"),
+                &field!(texture_budget_mb),
+                |ui, s| {
+                    ui.add(
+                        egui::Slider::new(&mut s.texture_budget_mb, 256..=32768)
+                            .custom_parser(aurora_i18n::parse_number)
+                            .logarithmic(true)
+                            .suffix(tr!("memory-mb-suffix"))
+                            .trailing_fill(true),
+                    )
+                    .changed()
+                },
+            );
+        }
+    });
+    let label = |v: u16| {
+        if v <= 1 {
+            tr!("common-disabled").to_owned()
+        } else {
+            format!("{v}×")
+        }
+    };
+    let names: Vec<(u16, String)> = [1u16, 2, 4, 8, 16].into_iter().map(|v| (v, label(v))).collect();
+    let choices: Vec<(u16, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
+    cx.combo(
+        tr!("ui-options-anisotropic-filtering"),
+        tr!("ui-options-sharp-textures-viewed-at-an-angle"),
+        &field!(anisotropy),
+        &choices,
+    );
+}
+
+/// Graphics › Quality › Avatars: how many draw in full, and how.
+fn avatars(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.slider(
+        tr!("ui-options-fully-rendered-avatars"),
+        tr!("ui-options-nearest-avatars-are-fully-rendered-others-use-impostors-periodically"),
+        &field!(max_avatars),
+        1..=100,
+        "",
+    );
+    cx.unfolded().row(
+        tr!("ui-options-maximum-avatar-complexity"),
+        tr!("ui-options-above-this-limit-the-avatar-appears-as-a-gray"),
+        &field!(max_complexity),
+        |ui, s| {
+            use crate::scene::complexity::slider;
+            let mut pos = slider::from_limit(s.max_complexity);
+            let text = |v: f64| {
+                let limit = slider::to_limit(v.round() as u32);
+                if limit == 0 {
+                    tr!("ui-options-unlimited").to_owned()
+                } else {
+                    format!("{} k", limit / 1000)
                 }
-                r.changed()
-            },
-        );
+            };
+            let r = ui.add(
+                egui::Slider::new(&mut pos, 1..=slider::OFF)
+                    .custom_parser(aurora_i18n::parse_number)
+                    .custom_formatter(move |v, _| text(v))
+                    .trailing_fill(true),
+            );
+            if r.changed() {
+                s.max_complexity = slider::to_limit(pos);
+            }
+            r.changed()
+        },
+    );
+    // the worn surface counts with a complexity limit only (an unlimited
+    // complexity turns it off too, as in the Legacy Viewer)
+    let unlimited = cx.s.max_complexity == 0;
+    cx.subs(unlimited, |cx| {
         cx.row(
             tr!("ui-options-maximum-worn-surface-area"),
             tr!("ui-options-above-this-limit-the-avatar-also-appears-as-a"),
@@ -720,27 +825,9 @@ fn quality(cx: &mut Cx) {
                 .changed()
             },
         );
-        // ShowMyComplexityChanges: a debug setting only in the Legacy
-        // Viewer, a row here next to the limits it is about
-        cx.slider(
-            tr!("ui-options-complexity-notices"),
-            tr!("ui-options-complexity-notices-help"),
-            &field!(complexity_notice_seconds),
-            0..=60,
-            " s",
-        );
-        cx.stepped(
-            tr!("ui-options-loading-avatars"),
-            tr!("ui-options-particle-cloud-until-the-avatar-and-its-attachments-load"),
-            &field!(loading_avatars),
-            &[tr!("ui-options-cloud-bar"), tr!("ui-options-bar-only"), tr!("common-nothing")],
-        );
-        cx.toggle(
-            tr!("ui-options-avatar-cache"),
-            tr!("ui-options-avatar-cache-help"),
-            &field!(avatar_cache),
-        );
-        cx.stepped(
+        // (not greyed without a limit: "Friends only" hides the others
+        // whatever the limit, scene/complexity.rs `too_complex`)
+        cx.live(true).stepped(
             tr!("ui-options-limit-applied"),
             tr!("ui-options-always-fully-render-friends-or-fully-render-only-friends"),
             &field!(complexity_mode),
@@ -750,46 +837,50 @@ fn quality(cx: &mut Cx) {
                 tr!("ui-options-friends-only"),
             ],
         );
-        cx.toggle(
-            tr!("ui-options-avatar-physics"),
-            tr!("ui-options-avatar-physics-help"),
-            &field!(avatar_physics),
-        );
-        let off = !cx.s.avatar_physics;
-        cx.subs(off, |cx| {
-            cx.row(
-                tr!("ui-options-avatar-physics-detail"),
-                tr!("ui-options-avatar-physics-detail-help"),
-                &field!(avatar_physics_detail),
-                |ui, s| {
-                    ui.add(
-                        egui::Slider::new(&mut s.avatar_physics_detail, 0.0..=1.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .step_by(0.05)
-                            .fixed_decimals(2)
-                            .trailing_fill(true),
-                    )
-                    .changed()
-                },
-            );
-        });
     });
-    // the photo window's own switch, also here: a PC that crashes as soon
-    // as the window opens with it on can still turn it off
-    cx.group(tr!("photo-title"), |cx| {
-        cx.toggle(tr!("photo-quality"), tr!("photo-quality-hint"), &field!(snapshot.quality));
-        cx.toggle(
-            tr!("photo-quality-off-after-crash"),
-            tr!("photo-quality-off-after-crash-help"),
-            &field!(snapshot.quality_off_after_crash),
-        );
-        // Savage Viewer's own: the photo's looks kept on the world view
-        cx.toggle(
-            tr!("photo-looks-always"),
-            tr!("photo-looks-always-hint"),
-            &field!(snapshot.looks_always),
+    cx.stepped(
+        tr!("ui-options-loading-avatars"),
+        tr!("ui-options-particle-cloud-until-the-avatar-and-its-attachments-load"),
+        &field!(loading_avatars),
+        &[tr!("ui-options-cloud-bar"), tr!("ui-options-bar-only"), tr!("common-nothing")],
+    );
+    cx.unfolded().toggle(
+        tr!("ui-options-avatar-physics"),
+        tr!("ui-options-avatar-physics-help"),
+        &field!(avatar_physics),
+    );
+    let off = !cx.s.avatar_physics;
+    cx.subs(off, |cx| {
+        cx.row(
+            tr!("ui-options-avatar-physics-detail"),
+            tr!("ui-options-avatar-physics-detail-help"),
+            &field!(avatar_physics_detail),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.avatar_physics_detail, 0.0..=1.0)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .step_by(0.05)
+                        .fixed_decimals(2)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
         );
     });
+    cx.toggle(
+        tr!("ui-options-avatar-cache"),
+        tr!("ui-options-avatar-cache-help"),
+        &field!(avatar_cache),
+    );
+    // ShowMyComplexityChanges: a debug setting only in the Legacy
+    // Viewer, a row here next to the limits it is about
+    cx.slider(
+        tr!("ui-options-complexity-notices"),
+        tr!("ui-options-complexity-notices-help"),
+        &field!(complexity_notice_seconds),
+        0..=60,
+        " s",
+    );
 }
 
 fn light(cx: &mut Cx) {

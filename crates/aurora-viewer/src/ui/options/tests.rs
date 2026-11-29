@@ -1421,6 +1421,8 @@ fn preference_slider_rails_stay_in_place_when_values_change() {
             let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
             s.fps_cap = true;
             s.background_fps_cap = true;
+            // (Savage Viewer) the Quality tab's groups all open
+            s.preferences_open_groups = graphics::QUALITY_GROUPS.iter().map(|k| (*k).to_owned()).collect();
             let view = (page, tab, width);
             let mut shapes = Vec::new();
             for _ in 0..3 {
@@ -1619,6 +1621,74 @@ fn the_cog_shows_the_rows_behind_it() {
         texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, graphics::LIGHT, Vec::new());
     }
     assert!(texts.iter().any(|t| t.source == detail), "shown once the cog is open");
+}
+
+/// (Savage Viewer) Graphics › Quality: only the first group is open at
+/// first, a closed one says what it is for, a click of its title opens it
+/// and the settings keep it open; the search reaches the rows of a closed
+/// group, and a row asked for by its label opens its group. The rows of a
+/// switch show under it, without a cog.
+#[test]
+fn the_quality_groups_fold_and_open_for_a_row_asked_for() {
+    use aurora_i18n::tr;
+    let quality = graphics::QUALITY;
+    let mut frames = Frames::new();
+    let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
+    let lod = tr!("ui-options-level-of-detail-lod");
+    let purpose = tr!("ui-options-world-detail-purpose");
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, quality, Vec::new());
+    }
+    assert!(
+        texts.iter().any(|t| t.source == tr!("ui-options-preset-level")),
+        "the first group is open"
+    );
+    assert!(!texts.iter().any(|t| t.source == lod), "the others are closed");
+    let title = texts.iter().find(|t| t.source == purpose).expect("a closed group's purpose").rect;
+    for events in click(title.center()) {
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, quality, events);
+    }
+    for _ in 0..2 {
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, quality, Vec::new());
+    }
+    assert!(texts.iter().any(|t| t.source == lod), "shown once its group is open");
+    assert!(
+        !texts.iter().any(|t| t.source == purpose),
+        "an open group no longer says what it is for"
+    );
+    assert!(s.preferences_open_groups.iter().any(|k| k == graphics::QUALITY_GROUPS[1]));
+    assert!(r.changed, "kept with the settings");
+
+    // the search reaches a closed group's rows
+    let detail = tr!("ui-options-avatar-physics-detail");
+    let mut fresh = Settings::default();
+    assert!(counts(&mut fresh, &cx::fold(detail)).hits(Page::Graphics) >= 1);
+
+    // a row asked for by its label opens its group, and shows under its
+    // switch without a cog
+    let mut frames = Frames::new();
+    let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
+    st.reveal = Some((Page::Graphics, quality, detail));
+    for _ in 0..4 {
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, quality, Vec::new());
+    }
+    assert!(s.preferences_open_groups.iter().any(|k| k == graphics::QUALITY_GROUPS[3]));
+    let physics = texts
+        .iter()
+        .find(|t| t.source == tr!("ui-options-avatar-physics"))
+        .expect("the physics switch")
+        .rect;
+    assert!(
+        texts.iter().any(|t| t.source == detail && t.rect.top() > physics.bottom()),
+        "its detail under it"
+    );
+    assert!(
+        !texts
+            .iter()
+            .any(|t| t.source == "1" && (t.rect.center().y - physics.center().y).abs() < 6.0),
+        "no cog on the switch"
+    );
 }
 
 #[test]

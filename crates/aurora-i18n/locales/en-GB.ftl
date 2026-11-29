@@ -845,3 +845,4 @@ notecard-lsl-demo =
 ui-options-vibrance-help = Makes the dull colours stronger and leaves the already vivid ones mostly alone, so skin and bright items do not burn out. 0 changes nothing; below 0 mutes the colours. It is on your photos too, and adds to what a GShade preset does
 ui-options-saturation-help = Makes every colour stronger or weaker by the same amount. 1 changes nothing; 0 is black and white. It is on your photos too
 ui-options-brightness-and-color = Brightness and colour
+ui-options-preset-level-note = Changes rows on the Quality, Light, Colour, Reflections and water, Image and Ray tracing tabs. Keeps your Glow, Light strength, Exposure and colour.

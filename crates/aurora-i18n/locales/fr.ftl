@@ -6697,9 +6697,15 @@ ui-options-push-to-talk = Push-to-talk
 build-shapes-pyramid = Pyramide
 ui-options-devices = Périphériques
 ui-options-quality = Qualité
-ui-options-presets = Préréglages
 ui-options-preset-level = Niveau graphique
-ui-options-preset-level-help = Règle d'un coup les réglages de qualité ci-dessous, d'une machine modeste à une carte puissante
+ui-options-preset-level-tip =
+    Règle d'un coup les réglages graphiques, d'une machine modeste à une carte puissante.
+    Patate : vue à 64 m. Ni ombres, ni AO, ni reflets de l'eau. HDR désactivé : Exposition et Netteté sont verrouillées.
+    Bas : vue à 96 m. Toujours ni ombres, ni AO, ni reflets de l'eau. HDR désactivé.
+    Moyen : vue à 128 m. AO léger, lissage FXAA. Pas d'ombres.
+    Élevé : vue à 128 m. Ombres du soleil, AO, reflets de l'eau, SMAA, netteté.
+    Deluxe (RT) : Élevé, avec les ombres et la lumière indirecte en ray tracing.
+ui-options-preset-level-note = Change des réglages des onglets Qualité, Lumière, Couleur, Reflets et eau, Image et Ray tracing. Garde votre Glow, l'intensité de la lumière, l'exposition et la couleur.
 ui-options-preset-potato = Patate
 ui-options-preset-low = Bas
 ui-options-preset-medium = Moyen
@@ -7985,8 +7991,16 @@ ui-options-tab-startup = Démarrage
 ui-options-aurora-redrawn-windows = Fenêtres redessinées
 ui-options-aurora-in-the-world = Dans le monde
 ui-options-aurora-water = Eau Savage
-ui-options-distance-and-detail = Distance et détail
 ui-options-shadows = Ombres
+ui-options-level-and-profiles = Niveau et profils
+ui-options-level-and-profiles-purpose = Un choix pour toute l'image, et vos profils enregistrés
+ui-options-world-detail = Détail du monde
+ui-options-world-detail-purpose = Jusqu'où et avec quelle netteté le monde se charge
+ui-options-textures-purpose = La netteté des textures et la mémoire qu'elles utilisent
+ui-options-avatars-purpose = Combien d'avatars s'affichent en entier
+ui-options-photo-purpose = Le renfort de qualité photo et les filtres
+ui-options-group-fold-tip = Masquer les réglages de ce groupe
+ui-options-group-unfold-tip = Afficher les réglages de ce groupe
 ui-options-glow-and-bloom = Halo et bloom
 ui-options-brightness-and-color = Luminosité et couleur
 ui-options-hdr-and-tone-mapping = HDR et tone mapping
@@ -16562,8 +16576,9 @@ ui-options-attached-particles = Particules des objets portés
 ui-options-attached-particles-hint = Affiche les particules de ce que portent les avatars : étincelles, fumée, feu.
 
 # Preferences › Graphics: progressive draw distance (FSRenderFarClipStepping)
-ui-options-draw-distance-stepping = Distance d'affichage progressive
 ui-options-draw-distance-stepping-hint = Après la connexion et après une téléportation vers une autre région, la distance d'affichage part de 32 m et double jusqu'à la vôtre, pour que ce qui est proche se charge d'abord.
+ui-options-progressive-loading = Chargement progressif
+ui-options-draw-distance-loading = Chargement : { $step } sur { $user } m
 
 # Panorama viewer (ui/panorama.rs)
 panorama-reset = Réinitialiser la vue

@@ -369,3 +369,12 @@ it is rewritten daily there and any line of ours would conflict.
 
 - `savage/Savage-Setup.cmd`, `savage/savage-setup.ps1`,
   `savage/Savage-Update-and-Build.cmd`, `savage/savage-build.ps1`.
+
+## The stand's weight shift is a setting, off by default
+
+- **What:** `Settings::stand_weight_shift` (Preferences > Avatars > Feet,
+  "Shift weight while standing"), read in `app/stand_fidget.rs`.
+- **Why it differs:** upstream ports the Legacy Viewer's fidget, always on
+  without an AO. The owner saw the change of stand every 8 to 20 s as a
+  jerk and wants a still avatar for posing. Stricter than the Legacy
+  Viewer, never looser: nothing is sent that it would not send.

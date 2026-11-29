@@ -300,6 +300,12 @@ pub fn page(cx: &mut Cx, tab: usize) {
         }
         _ => {
             cx.group(tr!("ui-options-feet"), |cx| {
+                // (Savage Viewer) the stand's weight shift, a choice here
+                cx.toggle(
+                    tr!("ui-options-stand-weight-shift"),
+                    tr!("ui-options-stand-weight-shift-help"),
+                    &field!(stand_weight_shift),
+                );
                 cx.toggle(
                     tr!("ui-options-aurora-ground-feet"),
                     tr!("ui-options-aurora-ground-feet-help"),

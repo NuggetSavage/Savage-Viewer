@@ -318,6 +318,7 @@ impl Page {
 /// filters scrolled to (`tonemap`, `keywords`, `voice`…).
 pub fn demo(st: &mut OptionsUi, value: &str) {
     use aurora_i18n::tr;
+    use pages::graphics::tab as graphics;
     let (place, what) = value.split_once(':').unwrap_or((value, ""));
     let (name, tab) = place.split_once('/').unwrap_or((place, ""));
     let Some((page, first)) = Page::parse(name) else {
@@ -326,10 +327,10 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
     st.open(page, tab.parse().unwrap_or(first));
     let row = |page, tab, label| Some((page, tab, label));
     st.reveal = match what {
-        "tonemap" => row(Page::Graphics, 4, tr!("ui-options-tone-mapping")),
-        "occlusion" => row(Page::Graphics, 1, tr!("ui-options-screen-indirect")),
-        "ray-tracing" => row(Page::Graphics, 7, tr!("ui-options-ray-traced-shadows")),
-        "bloom" => row(Page::Graphics, 1, tr!("ui-options-bloom")),
+        "tonemap" => row(Page::Graphics, graphics::COLOR, tr!("ui-options-tone-mapping")),
+        "occlusion" => row(Page::Graphics, graphics::LIGHT, tr!("ui-options-screen-indirect")),
+        "ray-tracing" => row(Page::Graphics, graphics::RAY_TRACING, tr!("ui-options-ray-traced-shadows")),
+        "bloom" => row(Page::Graphics, graphics::LIGHT, tr!("ui-options-bloom")),
         "name-tags" => row(Page::Avatars, 0, tr!("ui-options-show-own-tag")),
         "group-titles" => row(Page::Avatars, 1, tr!("ui-options-group-titles")),
         "plates" => row(Page::Avatars, 0, tr!("ui-options-plate-click")),

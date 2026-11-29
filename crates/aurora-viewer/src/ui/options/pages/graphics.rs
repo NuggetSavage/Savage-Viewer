@@ -1,27 +1,55 @@
 //! Preferences › Graphics (panel_preferences_graphics1.xml and its
-//! advanced floater): the level of the whole, then quality, light, the sky,
-//! reflections and Aurora's water, the image (anti-aliasing, tone mapping,
-//! depth of field), smoothness, parcel visibility and ray tracing.
+//! advanced floater): the level of the whole, then quality, light, colour,
+//! the sky, reflections and Aurora's water, the image (anti-aliasing,
+//! transparency, FSR), the camera's depth of field, ray tracing,
+//! performance and parcel visibility.
 
 use super::super::cx::{Custom, Cx, Many, Nothing, field, fields};
 use super::super::{COMBO_W, blend_order_choice, blend_precisions, preset_choice, stepped, toggle};
 use egui::RichText;
 
+/// (Savage Viewer) The Graphics tabs, in the order of their strip
+/// (pages.rs `tabs`). Every place that opens, reveals or borrows a Graphics
+/// tab names it here, so that a tab that moves takes them all with it.
+pub mod tab {
+    pub const QUALITY: usize = 0;
+    pub const LIGHT: usize = 1;
+    /// Exposure, the picture's colour, HDR and its tone mapping, the world
+    /// filters: the switch that unlocks Exposure sits with it.
+    pub const COLOR: usize = 2;
+    pub const SKY: usize = 3;
+    pub const REFLECTIONS: usize = 4;
+    pub const IMAGE: usize = 5;
+    /// The depth of field.
+    pub const CAMERA: usize = 6;
+    pub const RAY_TRACING: usize = 7;
+    /// The frame rate, the graphics card and the overlays (formerly
+    /// "Smoothness").
+    pub const PERFORMANCE: usize = 8;
+    /// Last: it is to leave Graphics.
+    pub const PARCELS: usize = 9;
+    /// How many there are (pages.rs `tabs` lists them).
+    #[cfg(test)]
+    pub const COUNT: usize = 10;
+}
+
 pub fn page(cx: &mut Cx, tab: usize) {
     match tab {
-        0 => quality(cx),
-        1 => light(cx),
+        tab::QUALITY => quality(cx),
+        tab::LIGHT => light(cx),
+        tab::COLOR => color(cx),
         // the weather's settings are all in the Aurora Weather window
-        2 => environment(cx),
-        3 => reflections_and_water(cx),
-        4 => image(cx),
-        5 => {
+        tab::SKY => environment(cx),
+        tab::REFLECTIONS => reflections_and_water(cx),
+        tab::IMAGE => image(cx),
+        tab::CAMERA => depth_of_field(cx),
+        tab::RAY_TRACING => ray_tracing(cx),
+        tab::PERFORMANCE => {
             frames_per_second(cx);
             graphics_card(cx);
             overlays(cx);
         }
-        6 => parcels(cx),
-        7 => ray_tracing(cx),
+        tab::PARCELS => parcels(cx),
         _ => {}
     }
 }
@@ -784,87 +812,9 @@ fn light(cx: &mut Cx) {
     });
     shadows(cx);
     corner_shading(cx);
-    cx.group(tr!("ui-options-exposure-and-glow"), |cx| {
-        // greyed without HDR, as RenderExposure in the Legacy Viewer
-        // (LLFloaterPreference::refreshEnabledState)
-        let hdr = cx.s.hdr_emissive;
-        cx.row(tr!("ui-options-exposure"), "", &field!(exposure), |ui, s| {
-            let r = ui.add_enabled_ui(hdr, |ui| {
-                ui.add(
-                    egui::Slider::new(&mut s.exposure, 0.25..=4.0)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .logarithmic(true)
-                        .trailing_fill(true),
-                )
-                .changed()
-            });
-            r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
-            r.inner
-        });
-        // (Savage Viewer) "Lock brightness": the automatic exposure held
-        // where it is, the viewfinder's AE-L kept everywhere (its key, L,
-        // is a shortcut of the viewer). Greyed without HDR, like Exposure:
-        // there is no automatic exposure to hold then. The value held is
-        // the renderer's to give (`App::exposure_lock_frame`): a lock
-        // turned on here starts without one.
-        let p = cx.p;
-        cx.keywords("AE-L exposure auto L").row(
-            tr!("light-lock-brightness"),
-            tr!("light-lock-brightness-help"),
-            &fields!(exposure_lock, exposure_lock_value),
-            |ui, s| {
-                let r = ui.add_enabled_ui(hdr, |ui| toggle(ui, &p, &mut s.exposure_lock));
-                r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
-                if r.inner {
-                    s.exposure_lock_value = 0.0;
-                }
-                r.inner
-            },
-        );
-        // Savage Viewer's own, after Black Dragon's RenderGlobalLightStrength
-        cx.keywords("sun moon Black Dragon RenderGlobalLightStrength").row(
-            tr!("ui-options-light-strength"),
-            tr!("ui-options-light-strength-help"),
-            &field!(light_strength),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.light_strength, crate::settings::LIGHT_STRENGTH_RANGE)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .logarithmic(true)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        // Savage Viewer's own: the picture's colour, drawn last (post.wgsl)
-        cx.keywords("colour color vivid").row(
-            tr!("ui-options-vibrance"),
-            tr!("ui-options-vibrance-help"),
-            &field!(vibrance),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.vibrance, crate::settings::VIBRANCE_RANGE)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.01)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
-        cx.keywords("colour color gray grey black white").row(
-            tr!("ui-options-saturation"),
-            tr!("ui-options-saturation-help"),
-            &field!(saturation),
-            |ui, s| {
-                ui.add(
-                    egui::Slider::new(&mut s.saturation, crate::settings::SATURATION_RANGE)
-                        .custom_parser(aurora_i18n::parse_number)
-                        .step_by(0.01)
-                        .trailing_fill(true),
-                )
-                .changed()
-            },
-        );
+    // (Savage Viewer) the exposure and the picture's colour moved to the
+    // Color tab, beside the HDR switch that unlocks Exposure
+    cx.group(tr!("ui-options-glow-and-bloom"), |cx| {
         cx.toggle(
             tr!("ui-options-glow"),
             tr!("ui-options-glow-around-glowing-faces-as-in-firestorm"),
@@ -1412,6 +1362,103 @@ fn reflections_and_water(cx: &mut Cx) {
     });
 }
 
+/// (Savage Viewer) Graphics › Color: the picture's brightness and colour,
+/// then HDR and Emissive with what it unlocks under it, then the world
+/// filters. Exposure was on Light and the switch that unlocks it on Image;
+/// they sit together here. The rows are those of before, moved.
+fn color(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.group(tr!("ui-options-brightness-and-color"), |cx| {
+        // greyed without HDR, as RenderExposure in the Legacy Viewer
+        // (LLFloaterPreference::refreshEnabledState)
+        let hdr = cx.s.hdr_emissive;
+        cx.row(
+            tr!("ui-options-exposure"),
+            tr!("ui-options-exposure-help"),
+            &field!(exposure),
+            |ui, s| {
+                let r = ui.add_enabled_ui(hdr, |ui| {
+                    ui.add(
+                        egui::Slider::new(&mut s.exposure, 0.25..=4.0)
+                            .custom_parser(aurora_i18n::parse_number)
+                            .logarithmic(true)
+                            .trailing_fill(true),
+                    )
+                    .changed()
+                });
+                r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
+                r.inner
+            },
+        );
+        // (Savage Viewer) "Lock brightness": the automatic exposure held
+        // where it is, the viewfinder's AE-L kept everywhere (its key, L,
+        // is a shortcut of the viewer). Greyed without HDR, like Exposure:
+        // there is no automatic exposure to hold then. The value held is
+        // the renderer's to give (`App::exposure_lock_frame`): a lock
+        // turned on here starts without one.
+        let p = cx.p;
+        cx.keywords("AE-L exposure auto L").row(
+            tr!("light-lock-brightness"),
+            tr!("light-lock-brightness-help"),
+            &fields!(exposure_lock, exposure_lock_value),
+            |ui, s| {
+                let r = ui.add_enabled_ui(hdr, |ui| toggle(ui, &p, &mut s.exposure_lock));
+                r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
+                if r.inner {
+                    s.exposure_lock_value = 0.0;
+                }
+                r.inner
+            },
+        );
+        // Savage Viewer's own, after Black Dragon's RenderGlobalLightStrength
+        cx.keywords("sun moon Black Dragon RenderGlobalLightStrength").row(
+            tr!("ui-options-light-strength"),
+            tr!("ui-options-light-strength-help"),
+            &field!(light_strength),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.light_strength, crate::settings::LIGHT_STRENGTH_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .logarithmic(true)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+        // Savage Viewer's own: the picture's colour, drawn last (post.wgsl)
+        cx.keywords("colour color vivid").row(
+            tr!("ui-options-vibrance"),
+            tr!("ui-options-vibrance-help"),
+            &field!(vibrance),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.vibrance, crate::settings::VIBRANCE_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .step_by(0.01)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+        cx.keywords("colour color gray grey black white").row(
+            tr!("ui-options-saturation"),
+            tr!("ui-options-saturation-help"),
+            &field!(saturation),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.saturation, crate::settings::SATURATION_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .step_by(0.01)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+    });
+    hdr_and_tone_mapping(cx);
+    world_look(cx);
+}
+
 fn image(cx: &mut Cx) {
     use aurora_i18n::tr;
     cx.group(tr!("ui-options-anti-aliasing"), |cx| {
@@ -1480,11 +1527,19 @@ fn image(cx: &mut Cx) {
             "%",
         );
     });
-    cx.group(tr!("ui-options-color-and-sharpness"), |cx| {
+}
+
+/// HDR and Emissive (RenderDisableVintageMode) and what it unlocks: the
+/// tone mapping, its mix and the sharpening.
+fn hdr_and_tone_mapping(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.group(tr!("ui-options-hdr-and-tone-mapping"), |cx| {
         // "HDR and Emissive" (RenderDisableVintageMode): off, the tone
         // mapping, its mix and the sharpening are greyed, as in
         // LLFloaterPreference::refreshEnabledState
-        cx.keywords("HDR Emissive Vintage").toggle(
+        // (Savage Viewer) what it unlocks shows under it, greyed while it
+        // is off, instead of beside it
+        cx.keywords("HDR Emissive Vintage").unfolded().toggle(
             tr!("ui-options-hdr-emissive"),
             tr!("ui-options-hdr-emissive-help"),
             &field!(hdr_emissive),
@@ -1498,67 +1553,67 @@ fn image(cx: &mut Cx) {
         } else {
             tr!("ui-options-needs-hdr-emissive")
         };
-        cx.keywords("ACES Khronos PBR Neutral").row(
-            tr!("ui-options-tone-mapping"),
-            tr!("ui-options-tone-mapping-help"),
-            &field!(tonemapper),
-            |ui, s| {
-                let mut changed = false;
-                ui.add_enabled_ui(mapped, |ui| {
-                    changed = super::super::combo(ui, &mut s.tonemapper, &[(0, tr!("ui-options-khronos-pbr-neutral")), (1, "ACES")]);
-                })
-                .response
-                .on_disabled_hover_text(why);
-                changed
-            },
-        );
-        cx.row(
-            tr!("ui-options-tone-mapping-mix"),
-            tr!("ui-options-tone-mapping-mix-help"),
-            &field!(tonemap_mix),
-            |ui, s| {
-                let r = ui.add_enabled_ui(mapped, |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut s.tonemap_mix, 0.0..=1.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .step_by(0.1)
-                            .fixed_decimals(1)
-                            .trailing_fill(true),
-                    )
-                    .changed()
-                });
-                r.response.on_disabled_hover_text(why);
-                r.inner
-            },
-        );
-        cx.row(
-            tr!("ui-options-sharpness"),
-            tr!("ui-options-enhances-fine-details-amd-cas-0-4-as-in"),
-            &field!(sharpen),
-            |ui, s| {
-                // FSR's RCAS takes its place: both on top of each other
-                // turn FSR's faint sub-pixel pattern into a visible one
-                let fsr = s.antialiasing == 7;
-                let r = ui.add_enabled_ui(hdr && !fsr, |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut s.sharpen, 0.0..=1.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .step_by(0.05)
-                            .trailing_fill(true),
-                    )
-                    .changed()
-                });
-                r.response.on_disabled_hover_text(if fsr {
-                    tr!("ui-options-sharpness-off-with-fsr")
-                } else {
-                    tr!("ui-options-needs-hdr-emissive")
-                });
-                r.inner
-            },
-        );
+        cx.subs(!hdr, |cx| {
+            cx.keywords("ACES Khronos PBR Neutral").row(
+                tr!("ui-options-tone-mapping"),
+                tr!("ui-options-tone-mapping-help"),
+                &field!(tonemapper),
+                |ui, s| {
+                    let mut changed = false;
+                    ui.add_enabled_ui(mapped, |ui| {
+                        changed = super::super::combo(ui, &mut s.tonemapper, &[(0, tr!("ui-options-khronos-pbr-neutral")), (1, "ACES")]);
+                    })
+                    .response
+                    .on_disabled_hover_text(why);
+                    changed
+                },
+            );
+            cx.row(
+                tr!("ui-options-tone-mapping-mix"),
+                tr!("ui-options-tone-mapping-mix-help"),
+                &field!(tonemap_mix),
+                |ui, s| {
+                    let r = ui.add_enabled_ui(mapped, |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut s.tonemap_mix, 0.0..=1.0)
+                                .custom_parser(aurora_i18n::parse_number)
+                                .step_by(0.1)
+                                .fixed_decimals(1)
+                                .trailing_fill(true),
+                        )
+                        .changed()
+                    });
+                    r.response.on_disabled_hover_text(why);
+                    r.inner
+                },
+            );
+            cx.row(
+                tr!("ui-options-sharpness"),
+                tr!("ui-options-enhances-fine-details-amd-cas-0-4-as-in"),
+                &field!(sharpen),
+                |ui, s| {
+                    // FSR's RCAS takes its place: both on top of each other
+                    // turn FSR's faint sub-pixel pattern into a visible one
+                    let fsr = s.antialiasing == 7;
+                    let r = ui.add_enabled_ui(hdr && !fsr, |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut s.sharpen, 0.0..=1.0)
+                                .custom_parser(aurora_i18n::parse_number)
+                                .step_by(0.05)
+                                .trailing_fill(true),
+                        )
+                        .changed()
+                    });
+                    r.response.on_disabled_hover_text(if fsr {
+                        tr!("ui-options-sharpness-off-with-fsr")
+                    } else {
+                        tr!("ui-options-needs-hdr-emissive")
+                    });
+                    r.inner
+                },
+            );
+        });
     });
-    world_look(cx);
-    depth_of_field(cx);
 }
 
 /// The world's own filters (`snapshot::looks::WorldLook`): switched on here,

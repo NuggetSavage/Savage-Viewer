@@ -1,3 +1,4 @@
+use super::pages::graphics::tab as graphics;
 use super::*;
 use crate::keybinds::{Action, Input};
 use crate::ui::widgets::elide_tests::Frames;
@@ -81,7 +82,10 @@ fn a_dotted_preference_link_finds_its_graphics_tab_and_translated_label() {
     run_ui(&ctx, egui::RawInput::default(), |ui| {
         count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
     });
-    assert!(matches!(st.go_to, Some((Page::Graphics, 6, Some(RowFlash::Link(_))))));
+    assert!(matches!(
+        st.go_to,
+        Some((Page::Graphics, graphics::PARCELS, Some(RowFlash::Link(_))))
+    ));
     assert_eq!(
         setting_link_label("parcel_visibility.mode"),
         format!(
@@ -874,14 +878,67 @@ fn every_page_names_its_tabs() {
     assert_eq!(Page::parse("0"), Some((Page::Graphics, 0)));
     assert_eq!(Page::parse("13"), Some((Page::Aurora, 0)));
     assert_eq!(Page::parse("9"), None, "the former Debug page is the Dev Toolbox");
-    assert_eq!(
-        Page::Graphics.tabs()[5..],
-        [
-            aurora_i18n::tr!("ui-options-smoothness"),
-            aurora_i18n::tr!("region-parcels"),
-            aurora_i18n::tr!("ui-options-tab-ray-tracing")
-        ]
-    );
+    // (Savage Viewer) the Graphics tabs in the order of `graphics::tab`
+    let tabs = Page::Graphics.tabs();
+    assert_eq!(tabs.len(), graphics::COUNT);
+    for (at, label) in [
+        (graphics::QUALITY, aurora_i18n::tr!("ui-options-quality")),
+        (graphics::LIGHT, aurora_i18n::tr!("common-light")),
+        (graphics::COLOR, aurora_i18n::tr!("common-color")),
+        (graphics::SKY, aurora_i18n::tr!("ui-options-tab-sky-and-environment")),
+        (graphics::REFLECTIONS, aurora_i18n::tr!("ui-options-tab-reflections-and-water")),
+        (graphics::IMAGE, aurora_i18n::tr!("common-image")),
+        (graphics::CAMERA, aurora_i18n::tr!("common-camera")),
+        (graphics::RAY_TRACING, aurora_i18n::tr!("ui-options-tab-ray-tracing")),
+        (graphics::PERFORMANCE, aurora_i18n::tr!("common-performance")),
+        (graphics::PARCELS, aurora_i18n::tr!("region-parcels")),
+    ] {
+        assert_eq!(tabs[at], label, "Graphics tab {at}");
+    }
+    assert_eq!(graphics::PARCELS, graphics::COUNT - 1, "Parcels comes last");
+}
+
+/// (Savage Viewer) Each moved row is declared by its new tab: Exposure and
+/// the colour with HDR on Color, the depth of field on Camera, Glow and
+/// Bloom left on Light.
+#[test]
+fn the_graphics_rows_live_on_their_tabs() {
+    let ctx = egui::Context::default();
+    let p = crate::theme::Theme::default().palette();
+    let on = |tab: usize| {
+        let (mut s, d) = (Settings::default(), Settings::default());
+        let (mut st, mut r) = (OptionsUi::default(), OptionsResult::default());
+        let mut paths = Vec::new();
+        run_ui(&ctx, egui::RawInput::default(), |ui| {
+            let mut cx = Cx::new(ui, p, &mut s, &d, &mut st, &mut r, Mode::Collect, "");
+            run_page(&mut cx, Page::Graphics, Some(tab));
+            paths = cx.collected.iter().map(|(_, path)| *path).collect();
+        });
+        paths
+    };
+    let color = on(graphics::COLOR);
+    for path in [
+        "exposure",
+        "exposure_lock",
+        "light_strength",
+        "vibrance",
+        "saturation",
+        "hdr_emissive",
+        "tonemapper",
+        "tonemap_mix",
+        "sharpen",
+        "world_look.on",
+    ] {
+        assert!(color.contains(&path), "{path} on Color: {color:?}");
+    }
+    let light = on(graphics::LIGHT);
+    assert!(light.contains(&"glow") && light.contains(&"bloom") && !light.contains(&"exposure"));
+    let camera = on(graphics::CAMERA);
+    assert!(camera.contains(&"dof.enabled") && camera.contains(&"dof.quality"));
+    let image = on(graphics::IMAGE);
+    assert!(image.contains(&"antialiasing") && !image.iter().any(|p| p.starts_with("dof") || *p == "hdr_emissive"));
+    assert!(on(graphics::PERFORMANCE).contains(&"fps_cap"));
+    assert!(on(graphics::PARCELS).contains(&"parcel_visibility.mode"));
 }
 
 /// One frame of the rows of a page's tab, `width` wide, laid out as in the
@@ -1211,7 +1268,7 @@ fn parcel_visibility_lists_show_full_names_and_regions_with_separate_remove_cont
             ui.set_width(view.0);
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut cx = Cx::new(ui, p, s, &d, st, &mut r, view.1, query);
-            run_page(&mut cx, Page::Graphics, Some(6));
+            run_page(&mut cx, Page::Graphics, Some(graphics::PARCELS));
             changed |= cx.changed;
         });
         (shapes, changed)
@@ -1355,8 +1412,8 @@ fn preference_slider_rails_stay_in_place_when_values_change() {
     for width in [420.0, 700.0, 900.0] {
         for (page, tab) in [
             (Page::Chat, 4),
-            (Page::Graphics, 0),
-            (Page::Graphics, 5),
+            (Page::Graphics, graphics::QUALITY),
+            (Page::Graphics, graphics::PERFORMANCE),
             (Page::Network, 0),
             (Page::Sound, 0),
         ] {
@@ -1533,30 +1590,33 @@ fn the_dot_of_a_modified_row_puts_it_back() {
 
 #[test]
 fn the_cog_shows_the_rows_behind_it() {
+    // (Savage Viewer) the avatar physics' detail shows under its switch
+    // now (Graphics › Quality): the shadows' cog of the Light tab
     let mut frames = Frames::new();
     let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    let detail = aurora_i18n::tr!("ui-options-avatar-physics-detail");
+    s.set_shadows(true);
+    let detail = aurora_i18n::tr!("ui-options-shadow-sharpness");
     let mut texts = Vec::new();
     for _ in 0..3 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, 0, Vec::new());
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, graphics::LIGHT, Vec::new());
     }
     assert!(!texts.iter().any(|t| t.source == detail), "behind its cog at first");
     // the cog shows the number of its rows, right of the label
     let row = texts
         .iter()
-        .find(|t| t.source == aurora_i18n::tr!("ui-options-avatar-physics"))
-        .expect("the physics row")
+        .find(|t| t.source == aurora_i18n::tr!("ui-options-shadows"))
+        .expect("the shadows row")
         .rect;
     let cog = texts
         .iter()
-        .find(|t| t.source == "1" && (t.rect.center().y - row.center().y).abs() < 6.0 && t.rect.left() > row.right())
+        .find(|t| t.source == "2" && (t.rect.center().y - row.center().y).abs() < 6.0 && t.rect.left() > row.right())
         .expect("its cog")
         .rect;
     for events in click(cog.center() - egui::vec2(6.0, 0.0)) {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, 0, events);
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, graphics::LIGHT, events);
     }
     for _ in 0..2 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, 0, Vec::new());
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, graphics::LIGHT, Vec::new());
     }
     assert!(texts.iter().any(|t| t.source == detail), "shown once the cog is open");
 }
@@ -1568,7 +1628,15 @@ fn the_frame_rate_limits_show_under_their_switches() {
     let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
     let mut texts = Vec::new();
     for _ in 0..3 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, 5, Vec::new());
+        texts = page_frame(
+            &mut frames,
+            &mut s,
+            &mut st,
+            &mut r,
+            Page::Graphics,
+            graphics::PERFORMANCE,
+            Vec::new(),
+        );
     }
     for (switch, limit) in [
         (
@@ -1787,7 +1855,10 @@ fn the_demo_opens_the_page_asked() {
     assert_eq!((st.page, st.tab), (Page::Chat, 2));
     demo(&mut st, "0:tonemap");
     assert_eq!(st.page, Page::Graphics);
-    assert!(st.reveal.is_some_and(|(page, tab, _)| page == Page::Graphics && tab == 4));
+    assert!(
+        st.reveal
+            .is_some_and(|(page, tab, _)| page == Page::Graphics && tab == graphics::COLOR)
+    );
     demo(&mut st, "graphics:search=ombre");
     assert_eq!(st.query, "ombre");
     demo(&mut st, "7:voice");
@@ -1853,12 +1924,12 @@ fn a_part_unticked_is_not_restored() {
     assert!(!restored.parts.settings && restored.parts.layout);
 }
 
-/// Graphics › Fluidity › Graphics card (#894): the startup notice shows
+/// Graphics › Performance › Graphics card (#894): the startup notice shows
 /// under the group's title, in the user's words, only when there is one.
 #[test]
 fn the_graphics_card_group_shows_the_startup_notice() {
     use aurora_render::adapter_choice::Notice;
-    let fluidity = 5;
+    let fluidity = graphics::PERFORMANCE;
     let no_discrete = aurora_i18n::tr!("ui-options-graphics-card-no-discrete").to_string();
     let cannot_present = aurora_i18n::tr!("ui-options-graphics-card-cannot-present").to_string();
     let group = aurora_i18n::tr!("ui-options-graphics-card-choice").to_string();
@@ -1877,7 +1948,7 @@ fn the_graphics_card_group_shows_the_startup_notice() {
             texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Graphics, fluidity, Vec::new());
         }
         let shows = |text: &str| texts.iter().any(|t| t.source == text);
-        assert!(shows(&group), "the card choice is on the Fluidity tab");
+        assert!(shows(&group), "the card choice is on the Performance tab");
         for text in [&no_discrete, &cannot_present] {
             assert_eq!(shows(text), shown == Some(text), "{text} with {notice:?}");
         }
@@ -1890,7 +1961,7 @@ fn the_graphics_card_group_shows_the_startup_notice() {
 #[test]
 fn the_ray_tracing_group_says_why_the_card_cannot_trace() {
     use aurora_render::RayTracingSupport as Support;
-    let tab = 7;
+    let tab = graphics::RAY_TRACING;
     let unsupported = aurora_i18n::tr!("ui-options-ray-tracing-unsupported").to_string();
     let vr = aurora_i18n::tr!("ui-options-ray-tracing-vr").to_string();
     let row = aurora_i18n::tr!("ui-options-ray-traced-shadows").to_string();

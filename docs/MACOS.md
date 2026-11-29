@@ -20,7 +20,7 @@ On a Retina Mac the world is drawn at the display's logical resolution
 (50% on a 2× display, 67% on 1.5×) and upscaled, while the interface and
 HUDs stay sharp and saved photos keep their full resolution. This follows
 the Legacy Viewer's `RenderHiDPI 0` default and is the setting that gains
-the most frame rate on a Mac. Preferences › Graphics › Smoothness has the
+the most frame rate on a Mac. Preferences › Graphics › Performance has the
 **Match the display** switch; turn it off to choose the percentage. A new
 Mac profile also starts from the Legacy Viewer's Mac Mid-High values (no
 shadows or ambient occlusion, FXAA, manual reflection probes), shown as

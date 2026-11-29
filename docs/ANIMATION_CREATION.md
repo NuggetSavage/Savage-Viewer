@@ -12,9 +12,15 @@ ticked), then four pages:
   and the resets. The constraint switch and strength, orientation, contact
   point, limb constraints, world/local gizmo space and symmetry are in its
   folded **Advanced** section.
-- **Tracks**: every keyed bone with its switch, priority and interpolation.
-- **Clip**: range, FPS and the playback settings.
-- **Display**: which bone groups show their handles.
+- **Tracks**: **New keys are smooth**, then every keyed bone with its
+  switch, priority and interpolation.
+- **Clip**: range, FPS and the playback settings, with **Make loop
+  seamless**.
+- **Display**: the motion guides (ghost poses, motion trail), then which
+  bone groups show their handles.
+
+The Bone page also holds the **In-between** slider. These five aids are
+described in [Fluid motion](#fluid-motion).
 
 Playback, scrubbing and key navigation are in the timeline window, which
 opens with the editor; once closed, **Timeline** in the editor reopens it.
@@ -35,12 +41,14 @@ One toolbar sits above the tracks and stays in place while they scroll:
 - **Keying**: **Key** records the selected bone (K); auto-key shows its step
   while it is on.
 - **Edit**: undo, redo, copy and paste (the frame's pose, or the picked keys
-  when several are picked), delete the picked keys or the selected bone's key
-  (Delete).
-- **View**: zoom out, zoom in, fit. Ctrl+wheel zooms around the frame under the
+  when several are picked), add an in-between key, delete the picked keys or
+  the selected bone's key (Delete).
+- **View**: zoom out, zoom in, fit, then the ghost poses and the motion
+  trail on or off. Ctrl+wheel zooms around the frame under the
   pointer, Shift+wheel pans, the plain wheel scrolls the bone list.
 - **File**: import an animation, open or save an editor project (Ctrl+S),
-  **Save .anim**, **Export .bvh**, and delete every key of the current frame.
+  **Save .anim**, **Export .bvh**, **Make loop seamless**, and delete every
+  key of the current frame.
 
 The shortcuts belong to the timeline while its window is shown. A shortcut with
 nothing to do keeps its usual action in the viewer: Ctrl+Z with nothing to
@@ -210,6 +218,78 @@ Loop times are seconds relative to the exported start. The creation preview
 shows exact keyed frames; the ordinary import preview displays final
 playback easing, hand pose and expression. The existing native codec writes
 the file and validates the complete result before saving or preparing import.
+
+## Fluid motion
+
+Five aids help a motion flow from key to key. The ghost poses, the motion
+trail and their settings are drawn on your screen only and kept with the
+viewer's settings: nothing of them is in the animation. The in-between and
+the seamless loop write ordinary keys, like the Key button, and a saved
+`.anim` or `.bvh` holds nothing else.
+
+### Ghost poses
+
+**Display > Ghost poses** (or the ghost button of the timeline's View group)
+draws the skeleton of the frames before and after the playhead over the
+avatar, so that the change from pose to pose shows without scrubbing. The
+earlier frames are dashed, the later frames solid, each in its own color, and
+a ghost is fainter the farther it is in time. **Ghosts each side** sets how
+many (1 to 3), **Frames apart** the frames from one ghost to the next (1 to
+30). Ghosts stay inside the clip's range, show the bone groups the Display
+page shows, and hide with the handles during playback. Off by default.
+
+### Motion trail
+
+**Display > Motion trail** (or the path button of the timeline's View group)
+draws the path the selected bone's joint travels around the playhead: a
+small dot at each frame, a ringed dot at each frame where the bone has a
+key. Dots close together are slow, dots far apart are fast; a corner in the
+path is a change of direction to smooth out. **Frames each side** sets the
+length (2 to 60). The joints selected with the bone (Shift or Ctrl + click)
+get a trail too, and **Hands and feet too** adds both wrists and both
+ankles, up to eight trails. Off by default.
+
+### In-between
+
+With a key before and a key after the playhead on the selected bone, the
+Bone page's **In-between** slider writes a key at the playhead between the
+two: 0 % is the key before, 100 % the key after, 50 % (the default) half
+way. The rotation takes the shortest turn, the position the straight line;
+the bone's interpolation does not change the result. Moving the slider
+writes the key as it goes, in one undo step for the whole drag; **Add
+in-between key**, and the same button in the timeline's Edit group, write it
+at the share shown. **All keyed bones** does it on every enabled bone that
+has keys instead of the selected bone and the joints selected with it: use
+it for an arm or a leg moved by its hand or foot handle, whose pose is keyed
+on several bones. A bone with keys on one side only is left alone; with no bone that can take
+one, the controls are greyed out and say why. Poses moved but not keyed are
+dropped, as when a key is deleted.
+
+### Make loop seamless
+
+A loop pops when its last pose differs from its first. **Make loop
+seamless** (Clip page, and the timeline's File menu) gives every bone you
+keyed, at the loop's end, the pose it has at the loop's start, in one undo
+step. The two frames are the Clip page's **Loop start** and **Loop end**;
+when the timeline's loop preview stops at the last key, the loop closes on
+that key instead. The button's hover text names both frames before you
+press. If the end frame already has keys that differ, the viewer asks
+before replacing them; otherwise it acts at once. Bones never keyed, and
+the loop switch itself, are not changed: turn **Loop** on in Clip for the
+animation to repeat in-world. In couple mode it works on the person being
+edited: run it once for each.
+
+### New keys are smooth
+
+**Tracks > New keys are smooth** (on by default, kept with the viewer's
+settings) starts every bone you key from then on with the **Smooth**
+interpolation, which eases in and out of each key, instead of **Linear**.
+It only chooses the starting value: a bone that already has keys of yours,
+an imported animation and an opened project keep their interpolation, and
+each bone can still be changed on the Bone and Tracks pages. Smooth tracks
+are exported as described in [Save or import](#save-or-import): sampled up
+to 60 times a second, so a long clip with many smooth bones makes a larger
+file than the same clip in Linear.
 
 ## Reuse an IK pose and keep drafts
 

@@ -4994,6 +4994,14 @@ looping can use the full timeline or end at the last key of an enabled authored
 track, independently of exported loop metadata. The timeline's resize container
 keeps the track list scrollable within the user's chosen panel height.
 
+`clip/fluid.rs` (Savage Viewer) holds the editor's fluid motion aids: ghost
+poses and motion trails sampled from the document on the displayed avatar's
+own skeleton (cached until the clip, playhead, selection or settings change)
+and painted in the editor's skeleton overlay; the in-between and seamless
+loop key edits; and the saved choices (`Settings::anim_fluid`), among them
+the interpolation a new track starts with. Guides and settings are local
+display state; the two edits write ordinary keys.
+
 `ik_edit/pose.rs` owns detailed posing and release rebasing: explicit edits
 clear an inactive bone's suppression, while passive selection does not.
 Released bones start manual posing from their displayed transform without

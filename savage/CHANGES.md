@@ -5,6 +5,62 @@ every change of ours is on `savage` and is listed here, newest first, so a
 merge of upstream knows what to keep. Upstream's `TASKS.md` is left alone:
 it is rewritten daily there and any line of ours would conflict.
 
+## 2026-11-29: fluid motion in the animation editor
+
+Five additions to the native animation editor (IK Edit and Avatar Studio
+share it), guide: `docs/ANIMATION_CREATION.md`, "Fluid motion". None has an
+equivalent upstream or in the Legacy Viewer.
+
+- **`ik_edit/clip/fluid.rs`** (new, ours alone): `Config` (the saved
+  choices), `State`, the pure rules and their tests, the drawing and the
+  controls.
+  - Ghost poses and motion trail: `sample_guides` evaluates the clip's
+    local pose (`Document::local_pose_at`) on the displayed avatar's own
+    joint positions and scales, in model space, only when the document, its
+    revision, the playhead, the selection or the settings change
+    (`GuideKey`); `Editor::fluid_overlay` projects and paints them in the
+    editor's `ik-skeleton` layer, under the skeleton. No extra avatar is
+    rendered. Earlier ghosts are dashed, later ones solid.
+  - In-between: `Document::tween_keys` / `can_tween`,
+    `Editor::fluid_tween` (through `State::checkpoint`, one undo step per
+    slider drag or button press).
+  - Seamless loop: `Document::seamless_frames` / `seamless_replaced` /
+    `make_loop_seamless`, `Editor::fluid_seamless_request`, and the
+    question in a `widgets::Modal` when keys would change.
+  - New keys are smooth: `Document::new_tracks` (not saved in projects) and
+    `Document::set_new_tracks`, applied by `clip::State::tick` once the
+    settings are read; without settings (the tests) tracks stay Linear as
+    upstream.
+- **Hooks in upstream files**, each marked `(Savage Viewer)`:
+  - `ik_edit.rs`: `fluid_overlay` before `draw_segments`; the re-export
+    `AnimFluidConfig`.
+  - `ik_edit/clip.rs`: `mod fluid`, `State::fluid`, the sync in `tick`.
+  - `ik_edit/clip/document.rs`: the field `new_tracks` (Linear in the three
+    constructors, read by `record_keying` for a new track); `author`,
+    `upsert_key`, `has_key_on`, `frame_time` and the trait `Timed` are now
+    `pub(super)`. Nothing else of it changed.
+  - `ik_edit/clip/ui.rs`: Display page (`fluid_display_ui`), Tracks page
+    (`fluid_smooth_ui`), Clip page (the seamless button), the question in
+    `clip_window_ui`.
+  - `ik_edit/clip/timeline.rs`: Edit group (in-between), View group (the
+    two switches), File menu (seamless loop).
+  - `ik_edit/pose.rs` `clip_bone_ui`: `fluid_tween_ui`.
+  - `settings.rs`: `Settings::anim_fluid`; `app.rs`:
+    `sync_anim_fluid_settings` beside the poser's.
+  - `ui/icons.rs` and `assets/icons/tabler/`: `ghost-3` (filled),
+    `keyframes` (filled), `infinity` (outline), copied from
+    `assets/tabler-icons/`.
+  - Catalogues: the `anim-fluid-*` keys in `en`, `fr` and `ja`.
+- **Shared places and permissions:** ghosts, trails and the settings never
+  leave the viewer; the in-between and the seamless loop write standard
+  rotation and position keys; no import, export or permission check was
+  touched.
+- **Not verified:** nothing was run in a viewer, and the viewer's test
+  executable was not built here (the tests of `fluid.rs` are written, not
+  run). To look at first: the ghosts' fit on a shaped avatar and with the
+  pelvis keyed; the size of exported files now that new tracks are Smooth
+  (sampled up to 60 Hz).
+
 ## 2026-11-25: vibrance and saturation of the picture
 
 - `post.wgsl` `color_grade`, in `fs_post` after the glow: on the

@@ -2241,10 +2241,18 @@ fn page_area(
             .hline(line.x_range(), line.center().y, super::widgets::divider_stroke(p));
     }
 
+    // (Savage Viewer) under every Graphics tab, the profile bar: the room
+    // the rows leave it
+    let profile_bar = page == Page::Graphics && !searching && !modified_view;
+    let bottom = if profile_bar {
+        main.bottom() - PROFILE_BAR_H
+    } else {
+        main.bottom()
+    };
     // the rows
     let top = ui.cursor().top();
-    let rows_h = (main.bottom() - top).max(0.0);
-    let rows = Rect::from_min_max(pos2(main.left(), top), main.right_bottom());
+    let rows_h = (bottom - top).max(0.0);
+    let rows = Rect::from_min_max(pos2(main.left(), top), pos2(main.right(), bottom));
     let mode = if searching {
         Mode::Search
     } else if modified_view {
@@ -2305,8 +2313,26 @@ fn page_area(
             }
             ui.add_space(20.0);
         });
+    if profile_bar {
+        let x = ui.max_rect().x_range();
+        let bar = Rect::from_x_y_ranges(x, bottom..=main.bottom());
+        ui.painter()
+            .hline(bar.x_range(), bar.top() + 0.5, super::widgets::divider_stroke(p));
+        let mut bar_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(bar)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if saved_graphics::bar(&mut bar_ui, p, s, st) {
+            r.changed = true;
+        }
+    }
     rows
 }
+
+/// (Savage Viewer) The height of the profile bar under the Graphics tabs
+/// (`saved_graphics::bar`).
+const PROFILE_BAR_H: f32 = 40.0;
 
 fn footer_bar(ui: &mut egui::Ui, p: &Palette, st: &mut OptionsUi, footer: Rect, searching: bool, close: &mut bool) {
     ui.painter().hline(

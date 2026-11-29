@@ -58,6 +58,39 @@ anim-timeline-file = Fichier
 anim-timeline-delete-frame-keys = Supprimer toutes les clés de cette frame
 anim-timeline-track-enabled = Inclure cet os dans l’animation
 anim-timeline-empty = Aucun os n’a encore de clé : sélectionnez un os, posez-le, puis appuyez sur Clé (K).
+# (Savage Viewer) Animation editor: ghost poses, motion trail, in-between, seamless loop.
+anim-fluid-guides = Guides de mouvement
+anim-fluid-ghosts = Poses fantômes
+anim-fluid-ghosts-tip = Affiche des copies estompées du squelette quelques frames avant et après celle-ci, pour voir comment la pose évolue. Les traits pointillés sont les frames précédentes, les traits pleins les frames suivantes ; plus le trait est estompé, plus la frame est éloignée dans le temps. Vous seul les voyez.
+anim-fluid-ghost-count = Fantômes de chaque côté
+anim-fluid-ghost-count-tip = Nombre de fantômes affichés avant et après la frame actuelle (1 à 3)
+anim-fluid-ghost-step = Écart en frames
+anim-fluid-ghost-step-tip = Nombre de frames entre un fantôme et le suivant
+anim-fluid-trail = Trajectoire
+anim-fluid-trail-tip = Trace le chemin que parcourt l’os sélectionné autour de la frame actuelle. Les petits points sont des frames, les points cerclés des frames avec une clé. Vous seul la voyez.
+anim-fluid-trail-frames = Frames de chaque côté
+anim-fluid-trail-frames-tip = Nombre de frames du chemin affichées avant et après la frame actuelle
+anim-fluid-trail-limbs = Mains et pieds aussi
+anim-fluid-trail-limbs-tip = Trace aussi le chemin des deux poignets et des deux chevilles
+anim-fluid-smooth-new-keys = Nouvelles clés fluides
+anim-fluid-smooth-new-keys-tip = Les os qui reçoivent désormais une clé ralentissent à l’approche de chaque clé et en repartent en douceur (Fluide), au lieu de bouger à vitesse constante (Linéaire). Les animations ouvertes ou importées et les os qui ont déjà des clés gardent leur réglage.
+anim-fluid-tween = Intermédiaire
+anim-fluid-tween-tip = Ajoute une clé à la frame actuelle, mélange de la clé précédente et de la clé suivante
+anim-fluid-tween-slider-tip = Proximité de la nouvelle clé avec la clé précédente (0 %) ou avec la clé suivante (100 %). Déplacer le curseur écrit la clé.
+anim-fluid-tween-all = Tous les os avec des clés
+anim-fluid-tween-all-tip = Ajoute l’intermédiaire sur tous les os qui ont des clés, et non sur le seul os sélectionné. À utiliser pour un bras ou une jambe déplacés par la poignée de la main ou du pied : cette pose a des clés sur plusieurs os.
+anim-fluid-tween-add = Ajouter une clé intermédiaire
+anim-fluid-tween-button-tip = Ajouter une clé intermédiaire à la frame actuelle, mélange de la clé précédente et de la clé suivante. La page Os règle la proportion et les os concernés.
+anim-fluid-tween-unavailable = Un intermédiaire demande une clé avant et une clé après la frame actuelle sur cet os
+anim-fluid-seamless = Fermer la boucle sans à-coup
+anim-fluid-seamless-tip = Copie la pose de la frame { $from } (début de boucle) sur la frame { $to } (fin de boucle) pour chaque os qui a des clés : la boucle se répète sans saut
+anim-fluid-seamless-unavailable = Il faut au moins un os avec une clé, et un début de boucle avant la fin de boucle
+anim-fluid-seamless-confirm = { $count ->
+    [one] La frame { $to } a déjà { $count } clé différente de la pose de la frame { $from }. La remplacer par la pose du début de boucle ?
+   *[other] La frame { $to } a déjà { $count } clés différentes de la pose de la frame { $from }. Les remplacer par la pose du début de boucle ?
+    }
+anim-fluid-seamless-replace = Remplacer les clés
+anim-fluid-seamless-done = Boucle fermée : la frame { $to } reprend la pose de la frame { $from }.
 anim-couple-person-a = Personne A · Vous
 anim-couple-person-b = Personne B
 anim-couple-switch = Cliquez pour animer cette personne

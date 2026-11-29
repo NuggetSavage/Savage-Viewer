@@ -5,6 +5,48 @@ bar and in About. Each version below names its commit on GitHub (branch
 `savage`), which is the exact code of that version, and the build keeps a
 copy of each viewer in `C:\dev\savage-viewer-app\versions`.
 
+## 0.8.0 (2026-11-29)
+
+Commit: the one titled "Version 0.8.0" on GitHub.
+
+Changed (Preferences > Graphics)
+- The tabs are now: Quality, Light, Color, Sky and environment,
+  Reflections and water, Image, Camera, Ray tracing, Performance, Parcels.
+  - Color (new): Exposure, Lock brightness, Light strength, Vibrance and
+    Saturation; HDR and Emissive with Tone mapping, Tone mapping mix and
+    Sharpness under it, greyed while it is off; World filters. Exposure
+    and the switch that unlocks it are now on the same tab.
+  - Camera (new): depth of field.
+  - Performance: the tab that was called Smoothness.
+  - Light keeps Glow and Bloom in their own group.
+- The Quality tab is five groups that fold: Level and profiles, World
+  detail, Textures, Avatars, Photo. A closed group says what it is for,
+  and the viewer remembers which ones you left open. Rows that belong to
+  another sit under it. Search and the modified view show every row.
+- Draw distance says "Loading in: 64 of 256 m" while the progressive
+  loading holds it down. "Draw distance stepping" is now "Progressive
+  loading".
+- The Graphics level row describes each level when you hover it.
+
+Added
+- A profile bar under every Graphics tab: the profile's name with
+  "(modified)", a list to switch, Save and Save as. The full manager
+  stays on the Quality tab.
+- Saved graphics profiles also hold: attached particles, the complexity
+  limit's mode, loading avatars, progressive loading, the avatar cache,
+  complexity notices, texture memory, Photo quality, other avatars' worn
+  lights, probe range, reflection precision, World filters, and the ray
+  tracing quality, softness, lamp count and light probes. A profile saved
+  before leaves those as they are when loaded.
+
+Not saved in a profile: frame rate limits and vertical sync, the graphics
+card, overlays, the sky and time of day, the parcels lists.
+
+No setting changes its value or default.
+
+Built by a second agent and checked by the first. Not yet seen working on
+a PC; the viewer tests it changed could not be run here.
+
 ## 0.7.0 (2026-11-29)
 
 Commit: the one titled "Version 0.7.0" on GitHub.

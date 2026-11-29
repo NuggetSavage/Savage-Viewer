@@ -1520,6 +1520,12 @@ pub struct Settings {
     /// inventory on what it gave (ShowInInventory, off by default as in the
     /// Legacy Viewer).
     pub show_accepted_in_inventory: bool,
+    /// (Savage Viewer) A standing avatar with no AO shifts its weight every
+    /// 8 to 20 s (`app/stand_fidget.rs`, the Legacy Viewer's fidget). Off by
+    /// default here, unlike the Legacy Viewer, where it is always on: a
+    /// still avatar is wanted for posing and photos, and the change of
+    /// stand reads as a jerk.
+    pub stand_weight_shift: bool,
     /// Replace native motion foot placement/recovery with Aurora's terrain
     /// solver. Off by default: the Legacy Viewer behaviour remains automatic.
     pub ground_avatar_feet: bool,
@@ -2937,6 +2943,7 @@ impl Default for Settings {
             auto_accept_inventory_chat: true,
             auto_accept_inventory_notify: true,
             show_accepted_in_inventory: false,
+            stand_weight_shift: false,
             ground_avatar_feet: false,
             ground_feet_while_moving: false,
             ground_feet_max_height: DEFAULT_GROUND_FEET_HEIGHT,

@@ -9,6 +9,9 @@
 //! Aurora leaves it out while its own AO is on, whose stands replace the
 //! stock one (a scripted AO that overrides Standing already removes the
 //! stock stand, so the rule below covers it too), and while sitting.
+//!
+//! (Savage Viewer) Stricter than the Legacy Viewer: it is a setting, off by
+//! default (`Settings::stand_weight_shift`, Preferences > Avatars).
 
 use super::*;
 use uuid::Uuid;
@@ -107,7 +110,12 @@ impl App {
             .get(&me)
             .is_some_and(|anims| anims.iter().any(|a| a.id == crate::own_motion::ANIM_STAND));
         let ao = self.settings.ao.accounts.get(&me).is_some_and(|a| a.enabled);
-        let blocked = ao || self.world.agent.is_sitting();
+        // (Savage Viewer) and only where the user asked for it
+        // (`Settings::stand_weight_shift`, off by default): switched off
+        // while a variant plays, the rule below stops it
+        // (the demo's own scenario shows it whatever the setting)
+        let wanted = self.settings.stand_weight_shift || (self.demo && std::env::var_os("AURORA_DEMO_FIDGET").is_some());
+        let blocked = ao || self.world.agent.is_sitting() || !wanted;
         let Some(change) = self.stand_fidget.step(standing, blocked, self.world.status.away, now, random_pick) else {
             return;
         };

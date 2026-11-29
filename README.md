@@ -926,7 +926,8 @@ bottom bar becomes a lens ring to drag (or − and +), the focus mode and
 area are choices at the start of the bar, and the dock's joystick button
 shows a camera pad (turn, slide, a spring-loaded zoom rocker, the tilt, and
 orbit, free or first person). **L** or the AE-L button holds the automatic
-exposure, and the quick menu has a 2 s or 10 s self-timer. The photo panel anchored on the right and the
+exposure (it is Preferences › Graphics › Light's "Lock brightness", which
+stays on outside the photo mode until L turns it off), and the quick menu has a 2 s or 10 s self-timer. The photo panel anchored on the right and the
 Legacy Viewer's floater remain in Preferences › Aurora › Photo window.
 
 In the panel, choose a

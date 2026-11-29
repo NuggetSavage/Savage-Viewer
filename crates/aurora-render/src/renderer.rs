@@ -10041,6 +10041,9 @@ impl Backend {
             // nor a planet under it: the curvature would lower every HUD face
             // by the drop at the camera's place in the region
             hud.curvature = [0.0; 4];
+            // (Savage Viewer) nor the world's "Ambient light": a HUD is
+            // interface, drawn as before it
+            hud.tune[0] = 0.0;
             hud.screen = [
                 self.config.width as f32,
                 self.config.height as f32,

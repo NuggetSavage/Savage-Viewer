@@ -5,6 +5,111 @@ every change of ours is on `savage` and is listed here, newest first, so a
 merge of upstream knows what to keep. Upstream's `TASKS.md` is left alone:
 it is rewritten daily there and any line of ours would conflict.
 
+## 2026-11-29: the Light tab: lock brightness, corner shading, shadows
+
+Preferences > Graphics > Light, after the owner's report (the picture
+brightens when the camera moves; ambient occlusion Low and High look the
+same). None has an equivalent in the Legacy Viewer; every new value is a
+local setting, nothing is written where the grid keeps it. At their
+defaults the picture is drawn as before (below, "Same picture").
+
+- **Lock brightness** (`Settings::exposure_lock`, `exposure_lock_value`):
+  the automatic exposure held where it is, in the world view, the photos
+  and the films. A switch after Exposure, greyed without HDR and Emissive
+  like it, and the shortcut **L** (`keybinds::Action::LockBrightness`,
+  Photo section, rebindable; a file whose user already uses L keeps their
+  key, `KeyBindings::sanitized`). It is the viewfinder's AE-L: upstream
+  held it in the viewfinder only and let it go on leaving; here the
+  viewfinder's button and L set the setting (`App::set_exposure_lock`,
+  `app/snapshot.rs`; `app/viewfinder.rs` no longer clears it).
+  - The renderer could only hold the current exposure. It now takes the
+    one to hold (`FrameParams::exposure_fixed`; `exposure.rs`
+    `hold_params`, `shaders/exposure.wgsl`: a speed of -2 writes the value
+    into the state) and gives back the one it holds for a lock without a
+    value (`RenderStats::auto_exposure`, one read back when the lock is
+    turned on, none after). `App::exposure_lock_frame` saves it, so a
+    restart and a saved profile draw the same brightness.
+  - A hold on the very first frame used to hold an exposure of 0;
+    `Exposure::encode` now lets the first update run free unless the lock
+    carries its value.
+  - **Stricter than upstream:** not applied while RLVa locks the
+    environment (`settings::frame_exposure_lock`): an exposure kept from a
+    darker place would brighten the sky that was forced.
+- **Corner shading** (the ambient occlusion's group):
+  - Strength (`Settings::ao_strength`) replaces Disabled / Low / High: 0
+    is the occlusion off (`ssao` 0, its targets released as before),
+    above it the method's own strength is scaled; Reach
+    (`Settings::ao_reach`) scales its radius. aurora-render `gtao.rs`
+    `Tune`: GTAO's final value power 2.2 and effect radius 0.7285 m, the
+    Legacy pass's factor 0.3 and scales 500 / 200, each times the setting;
+    the Legacy method's share in the shading follows
+    (`common.wgsl` `normal_map_occlusion`).
+  - `ssao` keeps its meaning for the graphics levels, the photo window,
+    the photo quality and the profiles: 0 off, 1 and 2 the Legacy
+    method's samples. Quality shows GTAO's four levels, or Low / High
+    under the Legacy method (which write `ssao` 1 / 2). Under GTAO the
+    renderer only ever read `ssao > 0`: that is why Low and High looked
+    the same.
+- **Shadows:**
+  - the quality step's row is gone from the tab (it only set the
+    sharpness and the distance): a Shadows switch
+    (`Settings::set_shadows`), Sharpness and Distance, which show the
+    step's values until set by hand (`Settings::shadow_shown`). Turning
+    the switch off keeps the two values drawn as set by hand, so that on
+    again draws the same. The levels, the photo window and Phototools'
+    photo control still use the step; Phototools' saved row is the switch
+    (`ui/options/phototools.rs`).
+  - Darkness is the former Shadow intensity. Ambient light
+    (`Settings::ambient_light`, 0 to 2) scales the sky's fill light on
+    the surfaces: `common.wgsl` `ambient_fill`, applied to the ambient
+    term of `shade_pbr` (the hemisphere's or the probes') and to
+    `ll_atmos_core`'s `amblit` (classic skies). Not the sky drawn, the
+    haze, the reflections, the water, the particles nor the HUD. At most
+    1 while RLVa locks the environment (`frame_ambient_light`), as the
+    light strength.
+  - Softness has a "Real sun" button (0.23, which the slider's steps of
+    0.05 do not reach); a note says when the sun's shadows are ray traced.
+- **Uniforms:** `FrameU` / `Frame` gain `tune` at the end (fill light,
+  occlusion strength and reach, each minus one so that a frame left at
+  zero draws as before): 14 704 bytes both sides, checked with naga and a
+  compile-time size assertion (removed after the check).
+- **Saved profiles** (`graphics_presets/saved.rs` `Light`): darkness,
+  ambient light, the shading's strength and reach, the lock and its
+  exposure. A profile from before them holds no `Light` and leaves the
+  current values alone. No graphics level writes any of them.
+- **Labels:** new keys in `en`, `fr`, `ja`; the keys of the renamed rows
+  are removed from every catalogue (18 in en / fr / ja).
+- **Same picture at the defaults:** strength, reach and ambient light are
+  1, which multiplies the former constants by exactly 1 (`gtao.rs` and
+  `renderer.rs` tests assert the values to the bit); the lock is off and
+  sends the parameters of before (`exposure.rs` test).
+- **Known limits:**
+  - Ambient light does not scale the light the traced indirect light or
+    the screen indirect light bounce, nor the water and the weather.
+  - The value of the lock is read back a few frames after it is turned
+    on; a profile saved in between holds the lock without its value and
+    locks at whatever the exposure is when it is loaded.
+  - L says "Brightness locked" while RLVa locks the environment too,
+    though the lock only applies once RLVa lets go.
+  - With the GTAO method the photo window's own Low / High still draw the
+    same (it sets `ssao`); its control is unchanged.
+  - No performance colour on Sharpness: there is no such helper yet.
+- **Files:** aurora-render `exposure.rs`, `shaders/exposure.wgsl`,
+  `gtao.rs`, `renderer.rs`, `shaders/common.wgsl`, `types.rs`, `lib.rs`,
+  `main_thread.rs`; aurora-viewer `settings.rs`, `app.rs`,
+  `app/snapshot.rs`, `app/viewfinder.rs`, `keybinds.rs`,
+  `graphics_presets/saved.rs`, `ui/options/pages/graphics.rs`,
+  `ui/options/phototools.rs`, `ui/options.rs`; `aurora-i18n/locales`;
+  `README.md`.
+- **Not verified here:** the viewer was not run. `common.wgsl` (with
+  `water_spectrum`, `object` and `env`) and `exposure.wgsl` validate with
+  naga; clippy is clean on the viewer; the renderer's tests type-check and
+  the label tests pass. The viewer's tests could not be built or
+  type-checked on the 8 GB workspace: the new ones in `settings.rs`,
+  `graphics_presets/saved.rs` and the changed ones in
+  `ui/options/phototools.rs` have not been run anywhere, nor
+  `theme_guard`.
+
 ## 2026-11-29: fluid motion in the animation editor
 
 Five additions to the native animation editor (IK Edit and Avatar Studio

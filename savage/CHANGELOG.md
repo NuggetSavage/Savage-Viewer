@@ -5,6 +5,40 @@ bar and in About. Each version below names its commit on GitHub (branch
 `savage`), which is the exact code of that version, and the build keeps a
 copy of each viewer in `C:\dev\savage-viewer-app\versions`.
 
+## 0.6.0 (2026-11-29)
+
+Commit: the one titled "Version 0.6.0" on GitHub.
+
+Added (animation editor, in Avatar Studio and in the world)
+- Ghost poses: faint copies of the pose a few frames before (dashed) and
+  after (solid) the current frame. Display page > Motion guides, or the
+  ghost button in the timeline's View group. Off by default.
+- In-between: a slider that adds a key between the key before and the key
+  after. Bone page, or the keyframes button in the timeline's Edit group.
+- Motion trail: the path the selected bone travels around the current
+  frame, with a tick per frame and a larger mark at each key. Display
+  page, or the route button in the timeline. Off by default.
+- Make loop seamless: copies the pose of the loop's start to its end, so
+  the animation repeats without a pop. Clip page, under Loop, or the
+  timeline's File menu. Asks first when it would replace a key.
+- New keys are smooth: a new bone track starts with Smooth motion instead
+  of straight lines. Tracks page. On by default; animations you open or
+  import are not changed.
+- "Shift weight while standing" (Preferences > Avatars > Feet), off by
+  default. Since 0.5.0, with the built-in animation overrider off, the
+  avatar changed stand every 8 to 20 seconds, which looked like a jerk.
+  Switch it on to get that back.
+
+Known limits
+- Smooth tracks are saved with many more keys than straight ones, so a
+  long animation with many bones makes a larger file. Whether a very long
+  one still uploads has not been tried.
+- An in-between on a hand or foot moved with its handle needs "All keyed
+  bones": the handle keys the whole arm or leg.
+
+Built by a second agent and checked by the first. Not yet seen working on
+a PC; the new tests were written but could not be run here.
+
 ## 0.5.2 (2026-11-28)
 
 Commit: the one titled "Version 0.5.2" on GitHub.

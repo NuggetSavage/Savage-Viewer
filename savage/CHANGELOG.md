@@ -5,6 +5,43 @@ bar and in About. Each version below names its commit on GitHub (branch
 `savage`), which is the exact code of that version, and the build keeps a
 copy of each viewer in `C:\dev\savage-viewer-app\versions`.
 
+## 0.7.0 (2026-11-29)
+
+Commit: the one titled "Version 0.7.0" on GitHub.
+
+Added (Preferences > Graphics > Light)
+- Lock brightness: keeps the picture as bright as it is now when the
+  camera moves, instead of brightening or darkening by itself. A switch
+  after Exposure, and the L key anywhere (rebindable in Shortcuts). It
+  stays on after photo mode and after a restart, and is saved in a
+  graphics profile. Needs HDR and Emissive, like Exposure.
+- Corner shading (ambient occlusion) is one group: Strength (0 is off),
+  Reach, Quality, Method. Strength and Reach are new; before, Low and High
+  looked the same with the GTAO method.
+- Ambient light: lower for deeper shadows, higher for a flatter light.
+- A "Real sun" button beside shadow Softness.
+
+Changed
+- The Shadows group: one Shadows switch with Sharpness (was Shadow
+  resolution) and Distance behind its cog, Darkness (was Shadow
+  intensity), Soft shadows, Contact shadows, Projector shadows. The
+  Disabled / Low / Medium / High / Ultra step is gone from the tab; the
+  graphics levels still set Sharpness and Distance.
+- Saved graphics profiles also hold Darkness, Ambient light, the corner
+  shading's Strength and Reach, and Lock brightness. A profile saved
+  before leaves those as they are when loaded.
+
+With nothing changed, the picture is the same as in 0.6.0.
+
+Known limits
+- Ambient light does not change light bounced by the experimental
+  indirect light, nor water, particles or weather.
+- In the photo window, its own ambient occlusion Low and High still look
+  the same with GTAO.
+
+Built by a second agent and checked by the first. Not yet seen working on
+a PC; the new viewer tests were written but could not be run here.
+
 ## 0.6.0 (2026-11-29)
 
 Commit: the one titled "Version 0.6.0" on GitHub.

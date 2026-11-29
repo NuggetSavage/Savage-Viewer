@@ -32,6 +32,19 @@ const SPEED_TARGET: f32 = 2.0;
 /// Legacy Viewer on the grid), and how long after a change of sky.
 const LOG_INTERVAL: Duration = Duration::from_secs(30);
 const LOG_AFTER_CHANGE: Duration = Duration::from_secs(4);
+/// (Savage Viewer) The range a locked exposure is held in: wider than any
+/// sky's own (`range`, down to 0.4 of its lowest on a dark scene), so a
+/// value the lock read is never changed, and a damaged one cannot black
+/// the picture out or burn it white.
+pub const FIXED_RANGE: std::ops::RangeInclusive<f32> = 0.02..=16.0;
+
+/// (Savage Viewer) The exposure a lock that carries its value holds, None
+/// for a value that is not one (the lock then holds the current exposure).
+pub fn fixed(value: Option<f32>) -> Option<f32> {
+    value
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| v.clamp(*FIXED_RANGE.start(), *FIXED_RANGE.end()))
+}
 
 const IDLE: u8 = 0;
 const ENCODED: u8 = 1;
@@ -102,6 +115,7 @@ struct ExposureU {
 }
 
 /// What the frame needs from the automatic exposure.
+#[derive(Clone, Copy)]
 pub(crate) struct FrameExposure {
     /// The sky is tone mapped (probe ambiance above 0).
     pub(crate) tone_mapped: bool,
@@ -112,6 +126,12 @@ pub(crate) struct FrameExposure {
     pub(crate) hdr_scale: f32,
     /// A photo: keep the exposure of the live view.
     pub(crate) hold: bool,
+    /// (Savage Viewer) With `hold`: the exposure to hold ([`fixed`]),
+    /// None for the current one.
+    pub(crate) fixed: Option<f32>,
+    /// (Savage Viewer) With `hold` and no `fixed`: the viewer wants the
+    /// held exposure back ([`Exposure::held`]), to save it with the lock.
+    pub(crate) report: bool,
     /// The glow of the last frame is there to add (RenderGlow).
     pub(crate) glow: bool,
 }
@@ -133,6 +153,12 @@ pub(crate) struct Exposure {
     next_log: Instant,
     range: (f32, f32),
     read_range: (f32, f32),
+    /// (Savage Viewer) The read back in flight was copied while the
+    /// exposure was held for a lock that asked for it (`report`).
+    read_held: bool,
+    /// (Savage Viewer) The exposure such a read back gave, while the hold
+    /// lasts.
+    held: Option<f32>,
 }
 
 impl Exposure {
@@ -226,6 +252,8 @@ impl Exposure {
             next_log: now + LOG_AFTER_CHANGE,
             range: (1.0, 1.0),
             read_range: (1.0, 1.0),
+            read_held: false,
+            held: None,
         }
     }
 
@@ -244,7 +272,10 @@ impl Exposure {
 
     /// Logs the exposure the GPU delivered, and copies the next one when
     /// due.
-    fn log(&mut self, encoder: &mut wgpu::CommandEncoder, now: Instant) {
+    ///
+    /// (Savage Viewer) `report`: the exposure is held for a lock that wants
+    /// its value: copied at once, and kept for [`Exposure::held`].
+    fn log(&mut self, encoder: &mut wgpu::CommandEncoder, now: Instant, report: bool) {
         match self.read_state.load(Ordering::Acquire) {
             MAPPED => {
                 if let Ok(view) = self.readback.get_mapped_range(..)
@@ -252,6 +283,10 @@ impl Exposure {
                 {
                     let f = |i: usize| f32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
                     let (lo, hi) = self.read_range;
+                    // (a copy made before the hold may be older than it)
+                    if report && self.read_held {
+                        self.held = fixed(Some(f(0)));
+                    }
                     log::info!(
                         "auto exposure: {:.3} (target {:.3}, average luminance {:.3}, range {lo:.3} to {hi:.3})",
                         f(0),
@@ -263,10 +298,17 @@ impl Exposure {
                 self.read_state.store(IDLE, Ordering::Release);
             }
             FAILED => self.read_state.store(IDLE, Ordering::Release),
-            IDLE if now >= self.next_log => {
+            IDLE if report && self.held.is_none() => {
                 encoder.copy_buffer_to_buffer(&self.state, 0, &self.readback, 0, 16);
                 self.read_state.store(ENCODED, Ordering::Release);
                 self.read_range = self.range;
+                self.read_held = true;
+            }
+            IDLE if !report && now >= self.next_log => {
+                encoder.copy_buffer_to_buffer(&self.state, 0, &self.readback, 0, 16);
+                self.read_state.store(ENCODED, Ordering::Release);
+                self.read_range = self.range;
+                self.read_held = false;
                 self.next_log = now + LOG_INTERVAL;
             }
             _ => {}
@@ -315,8 +357,18 @@ impl Exposure {
         };
         let now = Instant::now();
         let dt = self.last.map_or(0.0, |t| now.duration_since(t).as_secs_f32());
+        // (Savage Viewer) a lock kept from the last session holds from the
+        // first frame: with its value that is the exposure; without one
+        // there is nothing to hold yet (the state starts at 0, a black
+        // picture), so the first update runs free
+        let fixed = fixed(f.fixed).filter(|_| f.hold);
+        let hold = f.hold && (fixed.is_some() || self.last.is_some());
+        let f = &FrameExposure { hold, ..*f };
         if !f.hold {
             self.last = Some(now);
+            // (a copy still in flight is of a hold that is over)
+            self.held = None;
+            self.read_held = false;
         }
         let on = Override::from_env().on(now.duration_since(self.start).as_secs());
         let (lo, hi) = if on { range(f.tone_mapped, f.hdr_scale) } else { (1.0, 1.0) };
@@ -331,7 +383,7 @@ impl Exposure {
         self.was_off = !on;
         let u = ExposureU {
             a: [dt, DIFFUSE_SCALE, if f.glow { 1.0 } else { 0.0 }, if reset { 1.0 } else { 0.0 }],
-            b: [COEFFICIENT, lo, hi, if f.hold { -1.0 } else { -SPEED_ERROR.ln() / SPEED_TARGET }],
+            b: hold_params(f.hold, fixed, (lo, hi)),
         };
         queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&u));
         {
@@ -345,14 +397,60 @@ impl Exposure {
         }
         encoder.copy_buffer_to_buffer(&self.state, 0, post, offset, 4);
         if !f.hold {
-            self.log(encoder, now);
+            self.log(encoder, now, false);
+        } else if f.report && fixed.is_none() {
+            self.log(encoder, now, true);
         }
+    }
+
+    /// (Savage Viewer) The exposure held for a lock that asked for it
+    /// (`FrameExposure::report`), once the GPU has given it back; None
+    /// before, and as soon as the hold ends.
+    pub(crate) fn held(&self) -> Option<f32> {
+        self.held
+    }
+}
+
+/// `Params::b` of shaders/exposure.wgsl: the coefficient, the range and
+/// the easing speed; held, a speed of -1, and of -2 with the exposure to
+/// hold in the range's place (a lock that carries its value).
+fn hold_params(hold: bool, fixed: Option<f32>, (lo, hi): (f32, f32)) -> [f32; 4] {
+    match (hold, fixed) {
+        (true, Some(value)) => [COEFFICIENT, value, value, -2.0],
+        (true, None) => [COEFFICIENT, lo, hi, -1.0],
+        (false, _) => [COEFFICIENT, lo, hi, -SPEED_ERROR.ln() / SPEED_TARGET],
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (Savage Viewer) A free exposure and a plain hold send what they
+    /// sent before the lock carried a value; a lock with one sends it.
+    #[test]
+    fn a_lock_with_its_value_holds_that_exposure() {
+        let free = hold_params(false, None, (0.5, 2.0));
+        assert_eq!(free, [COEFFICIENT, 0.5, 2.0, -SPEED_ERROR.ln() / SPEED_TARGET]);
+        assert!(free[3] > 0.0);
+        // (a value without a hold is no hold)
+        assert_eq!(hold_params(false, Some(1.5), (0.5, 2.0)), free);
+        assert_eq!(hold_params(true, None, (0.5, 2.0)), [COEFFICIENT, 0.5, 2.0, -1.0]);
+        assert_eq!(hold_params(true, Some(1.5), (0.5, 2.0)), [COEFFICIENT, 1.5, 1.5, -2.0]);
+    }
+
+    #[test]
+    fn a_locked_exposure_is_a_usable_one() {
+        assert_eq!(fixed(None), None);
+        assert_eq!(fixed(Some(1.25)), Some(1.25));
+        // nothing read yet, or a damaged file: hold the current one
+        assert_eq!(fixed(Some(0.0)), None);
+        assert_eq!(fixed(Some(-1.0)), None);
+        assert_eq!(fixed(Some(f32::NAN)), None);
+        assert_eq!(fixed(Some(f32::INFINITY)), None);
+        assert_eq!(fixed(Some(1000.0)), Some(*FIXED_RANGE.end()));
+        assert_eq!(fixed(Some(1e-6)), Some(*FIXED_RANGE.start()));
+    }
 
     #[test]
     fn classic_skies_keep_the_exposure_one() {

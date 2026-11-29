@@ -327,7 +327,7 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
     let row = |page, tab, label| Some((page, tab, label));
     st.reveal = match what {
         "tonemap" => row(Page::Graphics, 4, tr!("ui-options-tone-mapping")),
-        "occlusion" => row(Page::Graphics, 1, tr!("ui-options-screen-indirect-light")),
+        "occlusion" => row(Page::Graphics, 1, tr!("ui-options-screen-indirect")),
         "ray-tracing" => row(Page::Graphics, 7, tr!("ui-options-ray-traced-shadows")),
         "bloom" => row(Page::Graphics, 1, tr!("ui-options-bloom")),
         "name-tags" => row(Page::Avatars, 0, tr!("ui-options-show-own-tag")),

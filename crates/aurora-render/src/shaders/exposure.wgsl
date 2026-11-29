@@ -13,7 +13,8 @@ struct Params {
     a: vec4<f32>,
     // x RenderDynamicExposureCoefficient (the luminance that calls for the
     // lowest exposure), y lowest exposure, z highest exposure, w easing
-    // speed (1/s); w < 0: hold the last exposure (photos)
+    // speed (1/s); w < 0: hold the last exposure (photos); w < -1.5
+    // (Savage Viewer, a saved "Lock brightness"): hold the exposure y
     b: vec4<f32>,
 };
 
@@ -60,6 +61,12 @@ fn cell_luminance(cell: vec2<u32>) -> f32 {
 @compute @workgroup_size(16, 16)
 fn cs_exposure(@builtin(local_invocation_id) lid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
     if (p.b.w < 0.0) {
+        // (Savage Viewer) a lock that carries its value: the exposure is
+        // that one from the first frame on, whatever the sky was before
+        if (p.b.w < -1.5 && li == 0u) {
+            state[0] = p.b.y;
+            state[1] = p.b.y;
+        }
         return;
     }
     // each thread sums 16 x 16 cells, interleaved so that neighbouring

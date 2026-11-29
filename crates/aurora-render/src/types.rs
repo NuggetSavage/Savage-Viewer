@@ -1435,6 +1435,14 @@ pub struct RenderSettings {
     pub screen_indirect: bool,
     /// Its strength (1 = one physical bounce of a Lambert surface).
     pub screen_indirect_intensity: f32,
+    /// (Savage Viewer) How strong the ambient occlusion darkens, times the
+    /// method's own (1 = as before: GTAO's final value power 2.2, the
+    /// Legacy method's factor 0.3). Never 0 here: off is `ssao` 0.
+    pub ao_strength: f32,
+    /// (Savage Viewer) How far the ambient occlusion reaches, times the
+    /// method's own (1 = as before: GTAO's effect radius, the Legacy
+    /// method's scales).
+    pub ao_reach: f32,
     /// Screen-space contact shadows of the sun or the moon (contact_shadows.rs),
     /// with the sun shadows only.
     pub contact_shadows: bool,
@@ -1505,6 +1513,8 @@ impl Default for RenderSettings {
             ao_method: AoMethod::Legacy,
             screen_indirect: false,
             screen_indirect_intensity: 1.0,
+            ao_strength: 1.0,
+            ao_reach: 1.0,
             contact_shadows: false,
             soft_shadows: false,
             specular_aa: true,
@@ -1908,8 +1918,16 @@ pub struct FrameParams {
     pub fog_density: f32,
     pub exposure: f32,
     /// The automatic exposure held where it is (the photo viewfinder's
-    /// AE-L), as for a photo.
+    /// AE-L, Savage Viewer's "Lock brightness"), as for a photo.
     pub exposure_lock: bool,
+    /// (Savage Viewer) With `exposure_lock`: the automatic exposure it is
+    /// held at (the one a saved lock had). None holds whatever it is now,
+    /// and asks for that value back (`RenderStats::auto_exposure`).
+    pub exposure_fixed: Option<f32>,
+    /// (Savage Viewer) The sky's fill light on the surfaces, times its own
+    /// (1 = as before, less deepens the shadows). The sky drawn is not
+    /// changed.
+    pub ambient_light: f32,
     /// Share of the tone mapped color over the exposed linear one on skies
     /// that are not classic (RenderTonemapMix, 0.7 in the Legacy Viewer).
     pub tonemap_mix: f32,
@@ -2241,6 +2259,10 @@ pub struct RenderStats {
     /// GPU time of the ambient occlusion alone (ms), part of
     /// [`GpuElement::Effects`]: the Legacy pass or GTAO's.
     pub gpu_ssao: Option<f32>,
+    /// (Savage Viewer) The automatic exposure a lock without a value holds
+    /// (`FrameParams::exposure_fixed` None), once the GPU has given it
+    /// back; None otherwise.
+    pub auto_exposure: Option<f32>,
     /// GPU time of the contact shadows alone (ms), part of
     /// [`GpuElement::Effects`].
     pub gpu_contact: Option<f32>,

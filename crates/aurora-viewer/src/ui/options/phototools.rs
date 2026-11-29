@@ -153,19 +153,23 @@ const IMAGE_QUALITY: &[Row] = &[
 ];
 
 /// Shadow Detail, "Enable Attached Lights (Face Lights)", then the nearby
-/// lights (RenderLocalLightCount).
+/// lights (RenderLocalLightCount). (Savage Viewer: Preferences' row for the
+/// shadows is their switch, the quality's step having no row there any
+/// more; the photo window's own control keeps the step's levels.)
 const SHADOWS: &[Row] = &[
-    (Page::Graphics, 1, "shadow_quality"),
+    (Page::Graphics, 1, "shadows"),
     (Page::Graphics, 1, "projector_shadows"),
     (Page::Graphics, 1, "others_attached_lights"),
     (Page::Graphics, 1, "local_light_count"),
 ];
 
-/// "Ambient Occlusion (Depth Perception)" and its method.
+/// "Ambient Occlusion (Depth Perception)" and its method. (Savage Viewer:
+/// Preferences' row for `ssao` is its Strength slider; the quality before
+/// the method, as the Light tab declares them: one pass draws both.)
 const AMBIENT_OCCLUSION: &[Row] = &[
     (Page::Graphics, 1, "ssao"),
-    (Page::Graphics, 1, "ao_method"),
     (Page::Graphics, 1, "gtao_quality"),
+    (Page::Graphics, 1, "ao_method"),
 ];
 
 /// "Enable Depth of Field (DoF)", the focus (FSFocusPointFollowsPointer
@@ -228,7 +232,7 @@ fn photo_row(path: &str) -> Option<PhotoRow> {
         "dof.enabled" => PhotoRow::DofEnabled,
         "dof.f_number" => PhotoRow::DofFNumber,
         "dof.focus" => PhotoRow::DofFocus,
-        "shadow_quality" => PhotoRow::ShadowQuality,
+        "shadows" => PhotoRow::ShadowQuality,
         "ssao" => PhotoRow::AmbientOcclusion,
         "others_attached_lights" => PhotoRow::AttachedLights,
         "exposure" => PhotoRow::Exposure,
@@ -353,7 +357,8 @@ pub(super) fn draw(cx: &mut Cx, section: Section, mut photo: Option<&mut PhotoLa
                     // the photo's layer that is the photo's switch and
                     // level, which the rows' own declarations read from the
                     // saved settings. None of these settings is edited by a
-                    // borrowed row of this pass.
+                    // borrowed row of this pass (but the occlusion's level,
+                    // below).
                     let saved = photo.as_deref().map(|photo| {
                         let saved = (cx.s.dof.enabled, cx.s.shadow_quality, cx.s.ssao);
                         let boost = photo.state.boost;
@@ -369,12 +374,19 @@ pub(super) fn draw(cx: &mut Cx, section: Section, mut photo: Option<&mut PhotoLa
                     let viewfinder = photo.as_deref().is_some_and(|photo| photo.state.viewfinder) && run.paths.contains(&"camera.fov");
                     let was = cx.st.rlva_camera_fov_locked;
                     cx.st.rlva_camera_fov_locked |= viewfinder;
+                    let shown_ssao = cx.s.ssao;
                     cx.borrow(run.page, run.tab, &run.paths);
                     cx.st.rlva_camera_fov_locked = was;
                     if let Some((enabled, shadow_quality, ssao)) = saved {
                         cx.s.dof.enabled = enabled;
                         cx.s.shadow_quality = shadow_quality;
-                        cx.s.ssao = ssao;
+                        // (Savage Viewer) one borrowed row does edit the
+                        // level: the occlusion's Quality under the Legacy
+                        // method, whose samples are the level. Its choice
+                        // is the saved setting's, kept
+                        if cx.s.ssao == shown_ssao || cx.s.ssao == 0 || ssao == 0 {
+                            cx.s.ssao = ssao;
+                        }
                     }
                 }
                 Step::Photo(kind) => {
@@ -796,18 +808,29 @@ mod tests {
         let e = sweep(tr!("ui-options-shadow-quality"), Section::Shadows, true, &base);
         assert!(e.touched && !e.changed && e.light.shadow_quality.is_some());
         assert!(same(&e.settings, &base), "the saved shadow quality is untouched");
-        let e = sweep(&saved_label("shadow_quality"), Section::Shadows, false, &base);
+        // (Savage Viewer: the saved row is the switch, which keeps the
+        // values drawn as set by hand for the next time it is on)
+        let e = sweep(&saved_label("shadows"), Section::Shadows, false, &base);
         assert!(e.changed && !e.touched && e.light == PhotoLight::default());
+        assert_eq!((e.settings.shadow_quality, e.settings.shadows), (0, false));
         assert!(
-            only(&base, &e.settings, |s| (s.shadow_quality, s.shadows) = (0, false)),
-            "only the saved level"
+            only(&base, &e.settings, |s| {
+                (s.shadow_quality, s.shadows) = (0, false);
+                (s.shadow_resolution, s.shadow_distance) = (0, 0.0);
+            }),
+            "only the saved shadows"
         );
         let e = sweep(tr!("ui-options-ambient-occlusion"), Section::AmbientOcclusion, true, &base);
         assert!(e.touched && !e.changed && e.light.ambient_occlusion.is_some());
         assert!(same(&e.settings, &base), "the saved occlusion is untouched");
+        // (Savage Viewer: the saved row is the Strength slider, which
+        // holds the level and the strength)
         let e = sweep(&saved_label("ssao"), Section::AmbientOcclusion, false, &base);
         assert!(e.changed && !e.touched && e.light == PhotoLight::default());
-        assert!(only(&base, &e.settings, |s| s.ssao = 0), "only the saved level");
+        assert!(
+            only(&base, &e.settings, |s| (s.ssao, s.ao_strength) = (0, 0.0)),
+            "only the saved occlusion"
+        );
 
         // exposure
         let e = sweep(tr!("ui-options-exposure"), Section::GeneralRender, true, &base);

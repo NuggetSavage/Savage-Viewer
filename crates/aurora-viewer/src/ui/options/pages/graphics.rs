@@ -3,7 +3,7 @@
 //! reflections and Aurora's water, the image (anti-aliasing, tone mapping,
 //! depth of field), smoothness, parcel visibility and ray tracing.
 
-use super::super::cx::{Custom, Cx, Nothing, field};
+use super::super::cx::{Custom, Cx, Many, Nothing, field, fields};
 use super::super::{COMBO_W, blend_order_choice, blend_precisions, preset_choice, stepped, toggle};
 use egui::RichText;
 
@@ -782,227 +782,8 @@ fn light(cx: &mut Cx) {
             &field!(others_attached_lights),
         );
     });
-    cx.group(tr!("ui-options-shadows"), |cx| {
-        let p = cx.p;
-        let levels = [
-            tr!("ui-options-disabled-2"),
-            tr!("ui-options-low"),
-            tr!("common-medium"),
-            tr!("ui-options-high"),
-            tr!("ui-options-ultra"),
-        ];
-        cx.keywords(&levels.join(" ")).row(
-            tr!("ui-options-shadow-quality"),
-            tr!("ui-options-cascaded-shadow-resolution-and-distance"),
-            &field!(shadow_quality),
-            |ui, s| {
-                let changed = stepped(ui, &p, &mut s.shadow_quality, &levels);
-                s.shadows = s.shadow_quality > 0;
-                if changed {
-                    // a step is a preset: the values set by hand follow it
-                    s.shadow_resolution = 0;
-                    s.shadow_distance = 0.0;
-                }
-                changed
-            },
-        );
-        // the switch follows the quality (`OptionsUi::after_reset` too)
-        cx.track(&field!(shadows));
-        let off = cx.s.shadow_quality == 0;
-        cx.subs(off, |cx| {
-            // Savage Viewer's own, after Black Dragon's RenderShadowResolution
-            // and RenderShadowDistance: the step's two values, by hand
-            cx.keywords("Black Dragon RenderShadowResolution").row(
-                tr!("ui-options-shadow-resolution"),
-                tr!("ui-options-shadow-resolution-help"),
-                &field!(shadow_resolution),
-                |ui, s| {
-                    // the shadows follow the slider along the drag, like
-                    // Exposure. Every value builds a new shadow atlas
-                    // (hundreds of MiB at the top), so a drag hands one over
-                    // at most every SHADOW_DRAG_STEP seconds, and the value
-                    // let go is always applied
-                    const SHADOW_DRAG_STEP: f64 = 0.12;
-                    let id = egui::Id::unique("savage_shadow_resolution_drag");
-                    let held: Option<(u32, f64)> = ui.data(|d| d.get_temp(id));
-                    let mut value = held.map_or(s.shadow_params().0, |(v, _)| v);
-                    let resp = ui.add(
-                        egui::Slider::new(&mut value, crate::settings::SHADOW_RESOLUTION)
-                            .step_by(64.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .trailing_fill(true),
-                    );
-                    let differs = value != s.shadow_params().0;
-                    if resp.dragged() {
-                        let now = ui.input(|i| i.time);
-                        let last = held.map_or(f64::NEG_INFINITY, |(_, at)| at);
-                        let due = differs && now - last >= SHADOW_DRAG_STEP;
-                        ui.data_mut(|d| d.insert_temp(id, (value, if due { now } else { last })));
-                        if due {
-                            s.shadow_resolution = value;
-                        } else if differs {
-                            // a pointer held still sends no event: come back
-                            // for the value it stopped on
-                            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(SHADOW_DRAG_STEP));
-                        }
-                        return due;
-                    }
-                    ui.data_mut(|d| d.remove_temp::<(u32, f64)>(id));
-                    let changed = (held.is_some() || resp.changed()) && differs;
-                    if changed {
-                        s.shadow_resolution = value;
-                    }
-                    changed
-                },
-            );
-            cx.keywords("Black Dragon RenderShadowDistance").row(
-                tr!("ui-options-shadow-distance"),
-                tr!("ui-options-shadow-distance-help"),
-                &field!(shadow_distance),
-                |ui, s| {
-                    let mut value = s.shadow_params().1;
-                    let changed = ui
-                        .add(
-                            egui::Slider::new(&mut value, crate::settings::SHADOW_DISTANCE)
-                                .step_by(1.0)
-                                .suffix(" m")
-                                .custom_parser(aurora_i18n::parse_number)
-                                .trailing_fill(true),
-                        )
-                        .changed();
-                    if changed {
-                        s.shadow_distance = value;
-                    }
-                    changed
-                },
-            );
-            cx.toggle(
-                tr!("ui-options-projector-shadows"),
-                tr!("ui-options-projector-shadows-help"),
-                &field!(projector_shadows),
-            );
-            let enabled = cx.s.projector_shadows;
-            cx.row(
-                tr!("ui-options-projector-shadow-limit"),
-                tr!("ui-options-projector-shadow-limit-help"),
-                &field!(projector_shadow_limit),
-                |ui, s| {
-                    ui.add_enabled(
-                        enabled,
-                        egui::Slider::new(
-                            &mut s.projector_shadow_limit,
-                            1..=aurora_render::projector_shadows::MAX_PROJECTOR_SHADOWS as u8,
-                        )
-                        .trailing_fill(true),
-                    )
-                    .changed()
-                },
-            );
-            cx.toggle(
-                tr!("ui-options-contact-shadows"),
-                tr!("ui-options-contact-shadows-help"),
-                &field!(contact_shadows),
-            );
-            cx.experimental().toggle(
-                tr!("ui-options-soft-shadows"),
-                tr!("ui-options-soft-shadows-help"),
-                &field!(soft_shadows),
-            );
-            // the size of the light acts with the soft shadows only
-            let soft = cx.s.soft_shadows;
-            cx.subs(!soft, |cx| {
-                cx.row(
-                    tr!("ui-options-shadow-softness"),
-                    tr!("ui-options-shadow-softness-help"),
-                    &field!(shadow_softness),
-                    |ui, s| {
-                        let slider = ui.add_enabled_ui(soft, |ui| {
-                            ui.add(
-                                egui::Slider::new(&mut s.shadow_softness, 0.0..=crate::settings::SHADOW_SOFTNESS_MAX)
-                                    .custom_parser(aurora_i18n::parse_number)
-                                    .fixed_decimals(2)
-                                    .step_by(0.05)
-                                    .trailing_fill(true),
-                            )
-                            .changed()
-                        });
-                        slider.response.on_disabled_hover_text(tr!("ui-options-shadow-softness-needs-soft"));
-                        slider.inner
-                    },
-                );
-            });
-            cx.row(
-                tr!("ui-options-shadow-intensity"),
-                tr!("ui-options-shadow-intensity-help"),
-                &field!(shadow_intensity),
-                |ui, s| {
-                    ui.add(
-                        egui::Slider::new(&mut s.shadow_intensity, 0.0..=1.0)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .fixed_decimals(2)
-                            .step_by(0.05)
-                            .trailing_fill(true),
-                    )
-                    .changed()
-                },
-            );
-        });
-    });
-    cx.group(tr!("ui-options-ambient-occlusion"), |cx| {
-        cx.stepped(
-            tr!("ui-options-ambient-occlusion"),
-            tr!("ui-options-darkens-corners-and-contact-areas-ssao"),
-            &field!(ssao),
-            &[tr!("ui-options-disabled"), tr!("ui-options-low"), tr!("ui-options-high")],
-        );
-        let off = cx.s.ssao == 0;
-        cx.subs(off, |cx| {
-            cx.combo(
-                tr!("ui-options-ao-method"),
-                tr!("ui-options-ao-method-help"),
-                &field!(ao_method),
-                &[(0, tr!("ui-options-ao-legacy")), (1, "GTAO")],
-            );
-            let gtao = cx.s.ao_method == 1;
-            let p = cx.p;
-            let levels = [
-                tr!("ui-options-low"),
-                tr!("common-medium"),
-                tr!("ui-options-high"),
-                tr!("ui-options-ultra"),
-            ];
-            cx.keywords(&levels.join(" ")).row(
-                tr!("ui-options-gtao-quality"),
-                tr!("ui-options-gtao-quality-help"),
-                &field!(gtao_quality),
-                |ui, s| ui.add_enabled_ui(gtao, |ui| stepped(ui, &p, &mut s.gtao_quality, &levels)).inner,
-            );
-            cx.experimental().row(
-                tr!("ui-options-screen-indirect-light"),
-                tr!("ui-options-screen-indirect-light-help"),
-                &field!(screen_indirect_light),
-                |ui, s| ui.add_enabled_ui(gtao, |ui| toggle(ui, &p, &mut s.screen_indirect_light)).inner,
-            );
-            let on = gtao && cx.s.screen_indirect_light;
-            cx.row(
-                tr!("ui-options-screen-indirect-intensity"),
-                tr!("ui-options-screen-indirect-intensity-help"),
-                &field!(screen_indirect_intensity),
-                |ui, s| {
-                    ui.add_enabled_ui(on, |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut s.screen_indirect_intensity, 0.0..=4.0)
-                                .custom_parser(aurora_i18n::parse_number)
-                                .step_by(0.1)
-                                .trailing_fill(true),
-                        )
-                        .changed()
-                    })
-                    .inner
-                },
-            );
-        });
-    });
+    shadows(cx);
+    corner_shading(cx);
     cx.group(tr!("ui-options-exposure-and-glow"), |cx| {
         // greyed without HDR, as RenderExposure in the Legacy Viewer
         // (LLFloaterPreference::refreshEnabledState)
@@ -1020,6 +801,26 @@ fn light(cx: &mut Cx) {
             r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
             r.inner
         });
+        // (Savage Viewer) "Lock brightness": the automatic exposure held
+        // where it is, the viewfinder's AE-L kept everywhere (its key, L,
+        // is a shortcut of the viewer). Greyed without HDR, like Exposure:
+        // there is no automatic exposure to hold then. The value held is
+        // the renderer's to give (`App::exposure_lock_frame`): a lock
+        // turned on here starts without one.
+        let p = cx.p;
+        cx.keywords("AE-L exposure auto L").row(
+            tr!("light-lock-brightness"),
+            tr!("light-lock-brightness-help"),
+            &fields!(exposure_lock, exposure_lock_value),
+            |ui, s| {
+                let r = ui.add_enabled_ui(hdr, |ui| toggle(ui, &p, &mut s.exposure_lock));
+                r.response.on_disabled_hover_text(tr!("ui-options-needs-hdr-emissive"));
+                if r.inner {
+                    s.exposure_lock_value = 0.0;
+                }
+                r.inner
+            },
+        );
         // Savage Viewer's own, after Black Dragon's RenderGlobalLightStrength
         cx.keywords("sun moon Black Dragon RenderGlobalLightStrength").row(
             tr!("ui-options-light-strength"),
@@ -1085,6 +886,403 @@ fn light(cx: &mut Cx) {
                             .trailing_fill(true),
                     )
                     .changed()
+                },
+            );
+        });
+    });
+}
+
+/// (Savage Viewer) The Shadows group of the Light tab. The quality's step
+/// (Disabled, Low to Ultra) is no longer a row: it only ever set the
+/// sharpness and the distance (`Settings::shadow_params_of`), so a switch
+/// and the two sliders say the same, the sliders showing the step's values
+/// until one is set by hand (`Settings::shadow_shown`). The graphics levels
+/// and the photo window still write the step.
+fn shadows(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    use aurora_render::RayTracingSupport as Support;
+    cx.group(tr!("ui-options-shadows"), |cx| {
+        let p = cx.p;
+        // the switch is the step being off or not; `shadows` follows it
+        // (`OptionsUi::after_reset` too). Its reset is the default's step,
+        // with the values the sliders kept
+        let switch = Custom {
+            path: "shadows",
+            modified: |s: &crate::settings::Settings, d: &crate::settings::Settings| (s.shadow_quality > 0) != (d.shadow_quality > 0),
+            reset: |s: &mut crate::settings::Settings, d: &crate::settings::Settings| {
+                if (s.shadow_quality > 0) != (d.shadow_quality > 0) {
+                    s.set_shadows(d.shadow_quality > 0);
+                }
+            },
+        };
+        // (the step keeps its place among the page's settings: Phototools
+        // and the search find the switch by it)
+        let step = Custom {
+            path: "shadow_quality",
+            modified: |_: &crate::settings::Settings, _: &crate::settings::Settings| false,
+            reset: |_: &mut crate::settings::Settings, _: &crate::settings::Settings| {},
+        };
+        cx.row(
+            tr!("ui-options-shadows"),
+            tr!("ui-options-shadows-switch-help"),
+            &Many(&[&switch, &step]),
+            |ui, s| {
+                let mut on = s.shadow_quality > 0;
+                let changed = toggle(ui, &p, &mut on);
+                if changed {
+                    s.set_shadows(on);
+                }
+                s.shadows = s.shadow_quality > 0;
+                changed
+            },
+        );
+        let off = cx.s.shadow_quality == 0;
+        cx.subs(off, |cx| {
+            // after Black Dragon's RenderShadowResolution and
+            // RenderShadowDistance. Modified is what the slider shows, not
+            // whether it was set by hand: the step behind it has no row
+            let sharpness = Custom {
+                path: "shadow_resolution",
+                modified: |s: &crate::settings::Settings, d: &crate::settings::Settings| s.shadow_shown().0 != d.shadow_shown().0,
+                reset: |s: &mut crate::settings::Settings, d: &crate::settings::Settings| {
+                    s.shadow_resolution = 0;
+                    if s.shadow_shown().0 != d.shadow_shown().0 {
+                        s.shadow_resolution = d.shadow_shown().0;
+                    }
+                },
+            };
+            cx.keywords("Black Dragon RenderShadowResolution resolution").row(
+                tr!("ui-options-shadow-sharpness"),
+                tr!("ui-options-shadow-sharpness-help"),
+                &sharpness,
+                |ui, s| {
+                    // the shadows follow the slider along the drag, like
+                    // Exposure. Every value builds a new shadow atlas
+                    // (hundreds of MiB at the top), so a drag hands one over
+                    // at most every SHADOW_DRAG_STEP seconds, and the value
+                    // let go is always applied
+                    const SHADOW_DRAG_STEP: f64 = 0.12;
+                    let id = egui::Id::unique("savage_shadow_resolution_drag");
+                    let held: Option<(u32, f64)> = ui.data(|d| d.get_temp(id));
+                    let mut value = held.map_or(s.shadow_shown().0, |(v, _)| v);
+                    let resp = ui.add(
+                        egui::Slider::new(&mut value, crate::settings::SHADOW_RESOLUTION)
+                            .step_by(64.0)
+                            .custom_parser(aurora_i18n::parse_number)
+                            .trailing_fill(true),
+                    );
+                    let differs = value != s.shadow_shown().0;
+                    if resp.dragged() {
+                        let now = ui.input(|i| i.time);
+                        let last = held.map_or(f64::NEG_INFINITY, |(_, at)| at);
+                        let due = differs && now - last >= SHADOW_DRAG_STEP;
+                        ui.data_mut(|d| d.insert_temp(id, (value, if due { now } else { last })));
+                        if due {
+                            s.shadow_resolution = value;
+                        } else if differs {
+                            // a pointer held still sends no event: come back
+                            // for the value it stopped on
+                            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(SHADOW_DRAG_STEP));
+                        }
+                        return due;
+                    }
+                    ui.data_mut(|d| d.remove_temp::<(u32, f64)>(id));
+                    let changed = (held.is_some() || resp.changed()) && differs;
+                    if changed {
+                        s.shadow_resolution = value;
+                    }
+                    changed
+                },
+            );
+            let distance = Custom {
+                path: "shadow_distance",
+                modified: |s: &crate::settings::Settings, d: &crate::settings::Settings| s.shadow_shown().1 != d.shadow_shown().1,
+                reset: |s: &mut crate::settings::Settings, d: &crate::settings::Settings| {
+                    s.shadow_distance = 0.0;
+                    if s.shadow_shown().1 != d.shadow_shown().1 {
+                        s.shadow_distance = d.shadow_shown().1;
+                    }
+                },
+            };
+            cx.keywords("Black Dragon RenderShadowDistance").row(
+                tr!("ui-options-shadow-reach"),
+                tr!("ui-options-shadow-reach-help"),
+                &distance,
+                |ui, s| {
+                    let mut value = s.shadow_shown().1;
+                    let changed = ui
+                        .add(
+                            egui::Slider::new(&mut value, crate::settings::SHADOW_DISTANCE)
+                                .step_by(1.0)
+                                .suffix(" m")
+                                .custom_parser(aurora_i18n::parse_number)
+                                .trailing_fill(true),
+                        )
+                        .changed();
+                    if changed {
+                        s.shadow_distance = value;
+                    }
+                    changed
+                },
+            );
+        });
+        // what follows shapes the shadows: greyed without them
+        cx.greyed(off);
+        cx.keywords("intensity").row(
+            tr!("ui-options-shadow-darkness"),
+            tr!("ui-options-shadow-darkness-help"),
+            &field!(shadow_intensity),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.shadow_intensity, 0.0..=1.0)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .fixed_decimals(2)
+                        .step_by(0.05)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+        // the sky's fill light (common.wgsl `ambient_fill`), with or without
+        // shadows: after Black Dragon's ambient sliders, as one value
+        cx.greyed(false);
+        cx.keywords("fill sky ambient").row(
+            tr!("ui-options-ambient-light"),
+            tr!("ui-options-ambient-light-help"),
+            &field!(ambient_light),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.ambient_light, crate::settings::AMBIENT_LIGHT_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .fixed_decimals(2)
+                        .step_by(0.05)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+        cx.greyed(off);
+        cx.experimental().toggle(
+            tr!("ui-options-soft-shadows"),
+            tr!("ui-options-soft-shadows-help"),
+            &field!(soft_shadows),
+        );
+        // the size of the light acts with the soft shadows only
+        let soft = cx.s.soft_shadows;
+        cx.subs(off || !soft, |cx| {
+            cx.row(
+                tr!("ui-options-shadow-soft-size"),
+                tr!("ui-options-shadow-soft-size-help"),
+                &field!(shadow_softness),
+                |ui, s| {
+                    let row = ui.add_enabled_ui(soft, |ui| {
+                        // the slider leaves room for the stop's button
+                        let label = tr!("ui-options-shadow-real-sun");
+                        let text = ui
+                            .painter()
+                            .layout_no_wrap(label.to_owned(), egui::TextStyle::Button.resolve(ui.style()), p.ink)
+                            .size()
+                            .x;
+                        let button = text + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
+                        ui.spacing_mut().slider_width = (ui.spacing().slider_width - button).max(48.0);
+                        let mut changed = ui
+                            .add(
+                                egui::Slider::new(&mut s.shadow_softness, 0.0..=crate::settings::SHADOW_SOFTNESS_MAX)
+                                    .custom_parser(aurora_i18n::parse_number)
+                                    .fixed_decimals(2)
+                                    .step_by(0.05)
+                                    .trailing_fill(true),
+                            )
+                            .changed();
+                        // the real sun's softness is no step of the slider
+                        // (0.23 between 0.20 and 0.25): its own stop
+                        if crate::ui::widgets::flat_button(ui, &p, label)
+                            .on_hover_text(tr!("ui-options-shadow-real-sun-help"))
+                            .clicked()
+                            && s.shadow_softness != crate::settings::SHADOW_SOFTNESS_REAL_SUN
+                        {
+                            s.shadow_softness = crate::settings::SHADOW_SOFTNESS_REAL_SUN;
+                            changed = true;
+                        }
+                        changed
+                    });
+                    row.response.on_disabled_hover_text(tr!("ui-options-shadow-softness-needs-soft"));
+                    row.inner
+                },
+            );
+        });
+        cx.toggle(
+            tr!("ui-options-contact-shadows"),
+            tr!("ui-options-contact-shadows-help"),
+            &field!(contact_shadows),
+        );
+        cx.toggle(
+            tr!("ui-options-projector-shadows"),
+            tr!("ui-options-projector-shadows-help"),
+            &field!(projector_shadows),
+        );
+        let projectors = cx.s.projector_shadows;
+        cx.subs(off || !projectors, |cx| {
+            cx.row(
+                tr!("ui-options-projector-shadow-count"),
+                tr!("ui-options-projector-shadow-count-help"),
+                &field!(projector_shadow_limit),
+                |ui, s| {
+                    ui.add_enabled(
+                        projectors,
+                        egui::Slider::new(
+                            &mut s.projector_shadow_limit,
+                            1..=aurora_render::projector_shadows::MAX_PROJECTOR_SHADOWS as u8,
+                        )
+                        .trailing_fill(true),
+                    )
+                    .changed()
+                },
+            );
+        });
+        // the traced shadows of the sun take the shadow map's place where
+        // the card traces them (Graphics › Ray tracing): the sharpness then
+        // only shows where the map is still read
+        let traced = !off && cx.s.ray_tracing.enabled && !matches!(cx.st.ray_tracing, Support::Unsupported | Support::Vr);
+        if traced {
+            cx.note(tr!("ui-options-shadows-traced-note"));
+        }
+    });
+}
+
+/// (Savage Viewer) "Corner shading", the ambient occlusion of the Light
+/// tab. One Strength slider stands for Disabled / Low / High: 0 is the
+/// occlusion off (`Settings::ssao` 0, its targets let go as Disabled did),
+/// anything else scales the method's own strength, and Reach its radius
+/// (aurora-render gtao.rs `Tune`; 1 draws what was drawn before them). The
+/// level `ssao` stays what the graphics levels, the photo window and the
+/// saved profiles read: off or on, and the Legacy method's samples, which
+/// Quality chooses under that method.
+fn corner_shading(cx: &mut Cx) {
+    use crate::settings::{AO_REACH_RANGE, AO_TUNE_RANGE, Settings, ao_strength_set, ao_strength_shown};
+    use aurora_i18n::tr;
+    cx.group(tr!("ui-options-corner-shading"), |cx| {
+        let p = cx.p;
+        let on_off = Custom {
+            path: "ssao",
+            modified: |s: &Settings, d: &Settings| (s.ssao > 0) != (d.ssao > 0),
+            reset: |s: &mut Settings, d: &Settings| {
+                if (s.ssao > 0) != (d.ssao > 0) {
+                    s.ssao = d.ssao;
+                }
+            },
+        };
+        cx.keywords("ambient occlusion AO SSAO").row(
+            tr!("ui-options-ao-strength"),
+            tr!("ui-options-ao-strength-help"),
+            &Many(&[&on_off, &field!(ao_strength)]),
+            |ui, s| {
+                let mut shown = ao_strength_shown(s.ssao, s.ao_strength);
+                let changed = ui
+                    .add(
+                        egui::Slider::new(&mut shown, 0.0..=*AO_TUNE_RANGE.end())
+                            .custom_parser(aurora_i18n::parse_number)
+                            .fixed_decimals(2)
+                            .step_by(0.05)
+                            .trailing_fill(true),
+                    )
+                    .changed();
+                if changed {
+                    (s.ssao, s.ao_strength) = ao_strength_set(s.ssao, s.ao_strength, shown);
+                }
+                changed
+            },
+        );
+        // the rest tunes an occlusion that is drawn
+        let off = cx.s.ssao == 0;
+        cx.greyed(off);
+        cx.keywords("ambient occlusion AO radius").row(
+            tr!("ui-options-ao-reach"),
+            tr!("ui-options-ao-reach-help"),
+            &field!(ao_reach),
+            |ui, s| {
+                ui.add(
+                    egui::Slider::new(&mut s.ao_reach, AO_REACH_RANGE)
+                        .custom_parser(aurora_i18n::parse_number)
+                        .fixed_decimals(2)
+                        .step_by(0.05)
+                        .trailing_fill(true),
+                )
+                .changed()
+            },
+        );
+        let gtao = cx.s.ao_method == 1;
+        let gtao_levels = [
+            tr!("ui-options-low"),
+            tr!("common-medium"),
+            tr!("ui-options-high"),
+            tr!("ui-options-ultra"),
+        ];
+        // the Legacy method's two levels: 8 and 16 samples (`ssao` 1 and 2)
+        let legacy_levels = [tr!("ui-options-low"), tr!("ui-options-high")];
+        // one row for the method shown: GTAO's quality, or the Legacy
+        // method's samples (the level `ssao` while it is on)
+        let quality = Custom {
+            path: "gtao_quality",
+            modified: |s: &Settings, d: &Settings| {
+                if s.ao_method == 1 {
+                    s.gtao_quality != d.gtao_quality
+                } else {
+                    s.ssao > 0 && s.ssao != d.ssao.max(1)
+                }
+            },
+            reset: |s: &mut Settings, d: &Settings| {
+                s.gtao_quality = d.gtao_quality;
+                if s.ssao > 0 {
+                    s.ssao = d.ssao.max(1);
+                }
+            },
+        };
+        cx.keywords(&gtao_levels.join(" ")).keywords("ambient occlusion AO GTAO").row(
+            tr!("ui-options-ao-quality"),
+            tr!("ui-options-ao-quality-help"),
+            &quality,
+            |ui, s| {
+                if s.ao_method == 1 {
+                    return stepped(ui, &p, &mut s.gtao_quality, &gtao_levels);
+                }
+                let mut level = s.ssao.clamp(1, 2) - 1;
+                let changed = stepped(ui, &p, &mut level, &legacy_levels) && s.ssao > 0;
+                if changed {
+                    s.ssao = level + 1;
+                }
+                changed
+            },
+        );
+        cx.keywords("ambient occlusion AO").combo(
+            tr!("ui-options-ao-kind"),
+            tr!("ui-options-ao-kind-help"),
+            &field!(ao_method),
+            &[(1, "GTAO"), (0, tr!("ui-options-ao-legacy"))],
+        );
+        cx.keywords("GTAO SSIL bounce").experimental().row(
+            tr!("ui-options-screen-indirect"),
+            tr!("ui-options-screen-indirect-help"),
+            &field!(screen_indirect_light),
+            |ui, s| ui.add_enabled_ui(gtao, |ui| toggle(ui, &p, &mut s.screen_indirect_light)).inner,
+        );
+        let on = gtao && cx.s.screen_indirect_light;
+        cx.subs(off || !on, |cx| {
+            cx.row(
+                tr!("ui-options-screen-indirect-amount"),
+                tr!("ui-options-screen-indirect-amount-help"),
+                &field!(screen_indirect_intensity),
+                |ui, s| {
+                    ui.add_enabled_ui(on, |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut s.screen_indirect_intensity, 0.0..=4.0)
+                                .custom_parser(aurora_i18n::parse_number)
+                                .step_by(0.1)
+                                .trailing_fill(true),
+                        )
+                        .changed()
+                    })
+                    .inner
                 },
             );
         });

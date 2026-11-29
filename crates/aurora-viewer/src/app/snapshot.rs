@@ -2672,7 +2672,14 @@ LUT_3D_SIZE {n}
             // (under the reel's quick view, nothing of the viewfinder acts:
             // no focus by a click, no shutter)
             if !self.snapshots.reel.quick.is_open() {
+                // (Savage Viewer) AE-L shows and sets Preferences' "Lock
+                // brightness": its button's press is the only change the
+                // viewfinder's own switch can have taken here
+                self.snapshots.vf.ae_lock = self.settings.exposure_lock;
                 self.viewfinder_ui(ctx, p, projector, renderer, &view);
+                if self.snapshots.vf.ae_lock != self.settings.exposure_lock {
+                    self.set_exposure_lock(self.snapshots.vf.ae_lock);
+                }
             }
             self.outfit_photo_mode_ui(ctx, p);
             drop(view);
@@ -3098,6 +3105,53 @@ LUT_3D_SIZE {n}
     /// The render settings with the photo's levels (`snapshot::light::render_settings`).
     pub(super) fn photo_render_settings(&self) -> aurora_render::RenderSettings {
         snapshot::light::render_settings(&self.settings, &self.snapshots.ui.light, self.panels.snapshot)
+    }
+
+    /// (Savage Viewer) "Lock brightness" on or off, from its shortcut or
+    /// the viewfinder's AE-L. Turned on, the automatic exposure is held
+    /// where it is: the value saved with the lock is the renderer's to
+    /// give (`exposure_lock_frame`), the one of an earlier lock is dropped.
+    pub(super) fn set_exposure_lock(&mut self, on: bool) {
+        self.snapshots.vf.ae_lock = on;
+        if self.settings.exposure_lock == on {
+            return;
+        }
+        self.settings.exposure_lock = on;
+        self.settings.exposure_lock_value = 0.0;
+        self.settings.save();
+    }
+
+    /// (Savage Viewer) "Lock brightness" from its shortcut (L): the
+    /// viewfinder says it in its own line, the world view in the chat (a
+    /// local line, as "Always run").
+    pub(super) fn toggle_exposure_lock(&mut self) {
+        let on = !self.settings.exposure_lock;
+        self.set_exposure_lock(on);
+        let text = if on {
+            aurora_i18n::tr!("light-lock-brightness-on")
+        } else {
+            aurora_i18n::tr!("light-lock-brightness-off")
+        };
+        if self.viewfinder_on() {
+            let now = self.egui_ctx.input(|i| i.time);
+            self.snapshots.vf.say(text, false, now);
+        } else {
+            self.world.system_message(text);
+        }
+    }
+
+    /// (Savage Viewer) After a frame: a lock turned on without a value
+    /// (just now, or by a profile saved so) takes the exposure the
+    /// renderer holds for it, so that the next launch and the saved
+    /// profiles give the same brightness back.
+    pub(super) fn exposure_lock_frame(&mut self, stats: &aurora_render::RenderStats) {
+        if !self.settings.exposure_lock || self.settings.exposure_lock_value > 0.0 {
+            return;
+        }
+        if let Some(held) = stats.auto_exposure {
+            self.settings.exposure_lock_value = crate::settings::exposure_lock_value(held);
+            self.settings.save();
+        }
     }
 
     /// The exposure the frame is drawn with: the photo's, else Preferences'.
@@ -3591,6 +3645,11 @@ LUT_3D_SIZE {n}
                     self.camera.roll = v.tilt.to_radians();
                 }
                 self.snapshots.ui.freeze_world = v.frozen;
+                // (Savage Viewer: AE-L is the setting, which the viewfinder shows)
+                if v.ael {
+                    self.settings.exposure_lock = true;
+                    self.settings.exposure_lock_value = 0.0;
+                }
                 let vf = &mut self.snapshots.vf;
                 vf.ae_lock = v.ael;
                 vf.menu = v.menu;

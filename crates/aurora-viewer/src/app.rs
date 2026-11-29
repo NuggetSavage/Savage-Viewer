@@ -5800,6 +5800,7 @@ impl App {
             Action::PassWall => self.pass_wall(),
             Action::SitGround => self.sit_stand_shortcut(),
             Action::Mouselook => self.toggle_mouselook(),
+            Action::LockBrightness => self.toggle_exposure_lock(),
             Action::CameraControls => self.request_controls(false, true),
             Action::LensZoomIn | Action::LensZoomOut | Action::LensZoomDefault => {
                 // LLZoomer (indra/newview/llviewermenu.cpp): no RLVa check,
@@ -13310,6 +13311,11 @@ impl App {
                 }
             }
         }
+        let exposure_lock = crate::settings::frame_exposure_lock(
+            self.settings.exposure_lock,
+            self.settings.exposure_lock_value,
+            self.world.eep.rlva_locked,
+        );
         let mut fp = FrameParams {
             // (a window behind past the driver's budget, or on a card another
             // program keeps busy, pauses its 3D drawing: its 3D targets
@@ -13447,7 +13453,11 @@ impl App {
             fog_color: env.fog_color,
             fog_density: env.fog_density,
             exposure: self.photo_exposure(),
-            exposure_lock: self.viewfinder_on() && self.snapshots.vf.ae_lock,
+            // (Savage Viewer) "Lock brightness", in the world view, the
+            // photos and the films; upstream held it in the viewfinder only
+            exposure_lock: exposure_lock.0,
+            exposure_fixed: exposure_lock.1,
+            ambient_light: crate::settings::frame_ambient_light(self.settings.ambient_light, self.world.eep.rlva_locked),
             tonemap_mix: self.settings.tonemap_mix,
             sharpen: self.settings.sharpen,
             vibrance: crate::settings::frame_color(self.settings.vibrance, crate::settings::VIBRANCE, self.world.eep.rlva_locked),
@@ -14506,6 +14516,7 @@ impl App {
             gfx.renderer.render(fp, lists, Some(egui_frame))
         };
         self.photo_gpu_time(&stats);
+        self.exposure_lock_frame(&stats);
         self.capture_360_drawn(&mut gfx.renderer);
         self.photo_drawn(&mut gfx.renderer);
         self.last_render = stats;

@@ -348,9 +348,7 @@ world-inventory-preview-pbr-material-color-metallic-roughness-double-sided-base-
 
 ui-appearance-favorites-to-top = Favourites to top
 
-ui-options-screen-indirect-intensity-help = How much light the surfaces around bounce: 1 is a physical bounce, higher shows the colours more
 
-ui-options-screen-indirect-light-help = Light bounced by the surfaces around (a lit wall colours the floor beside it), added on top of the GTAO occlusion, which stays the same; about a tenth of a millisecond more on the graphics card
 
 ui-inventory-controls-favorites-tab = Favourites tab
 

@@ -1147,6 +1147,14 @@ impl Editor {
         {
             self.studio_paste_clip_keyframe();
         }
+        // (Savage Viewer) an in-between at the share the Bone page shows
+        if tool_button(ui, palette, "keyframes-filled", self.fluid_can_tween())
+            .on_hover_text(aurora_i18n::tr!("anim-fluid-tween-button-tip"))
+            .on_disabled_hover_text(aurora_i18n::tr!("anim-fluid-tween-unavailable"))
+            .clicked()
+        {
+            self.fluid_tween(true);
+        }
         let picked = self.has_deletable_key_selection();
         let selected_key = picked || self.selected.is_some_and(|bone| self.clip.has_authored_key(bone, self.clip.frame));
         if tool_button(ui, palette, "trash-filled", selected_key)
@@ -1188,6 +1196,8 @@ impl Editor {
             self.clip.timeline_zoom = 1.0;
             self.clip.timeline_start = start;
         }
+        // (Savage Viewer) the ghost poses and the motion trail, on or off
+        self.fluid_view_toggles(ui, palette, tool_toggle);
     }
 
     /// The file actions and the rarer, wider edits, in one menu.
@@ -1207,6 +1217,8 @@ impl Editor {
         );
         let mut action = None;
         let mut delete_frame_keys = false;
+        // (Savage Viewer) the loop's end given the pose of its start
+        let mut seamless = false;
         menu::dropdown(&button, palette, egui::PopupCloseBehavior::CloseOnClick, |ui| {
             // greyed out with the drafts full, like Create: opening would
             // have to drop the current document
@@ -1247,6 +1259,18 @@ impl Editor {
                 action = Some(files::Action::ExportBvh { last_key_only });
             }
             menu::separator(ui, palette);
+            // read while the menu is open only: it walks the tracks
+            let seamless_frames = self.fluid_seamless_frames();
+            if menu::item_tip(
+                ui,
+                palette,
+                "infinity",
+                aurora_i18n::tr!("anim-fluid-seamless"),
+                seamless_frames.is_some(),
+                &Self::fluid_seamless_tip(seamless_frames),
+            ) {
+                seamless = true;
+            }
             if menu::item_if(
                 ui,
                 palette,
@@ -1257,6 +1281,9 @@ impl Editor {
                 delete_frame_keys = true;
             }
         });
+        if seamless {
+            self.fluid_seamless_request();
+        }
         if let Some(action) = action {
             self.queue_studio_file_action(action);
         }

@@ -29,6 +29,8 @@ pub(crate) mod poser;
 mod rig_controls;
 mod segments;
 mod visibility;
+// (Savage Viewer) the fluid motion aids' settings, for `Settings::anim_fluid`
+pub use clip::FluidConfig as AnimFluidConfig;
 use gizmo::{Geometry, Gizmo, Pose, Space, Tool};
 use rig_controls::{Mirrors, limbs};
 
@@ -861,6 +863,9 @@ impl Editor {
             // World overlays stay in Background, like the build gizmos. Middle
             // joint areas can rise above a floater after being clicked.
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("ik-skeleton")));
+            // (Savage Viewer) the ghost poses and the motion trail, under
+            // the skeleton they belong to
+            self.fluid_overlay(&painter, palette, world, proj, &frame);
             let segments = self.skeleton_segments(world, proj, &frame);
             self.draw_segments(&painter, palette, &segments);
             if let Some(bone) = self.selected

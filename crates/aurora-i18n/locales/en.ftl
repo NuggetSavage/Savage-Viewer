@@ -58,6 +58,39 @@ anim-timeline-file = File
 anim-timeline-delete-frame-keys = Delete all keys at this frame
 anim-timeline-track-enabled = Include this bone in the animation
 anim-timeline-empty = No keyed bone yet: select a bone, pose it, then press Key (K).
+# (Savage Viewer) Animation editor: ghost poses, motion trail, in-between, seamless loop.
+anim-fluid-guides = Motion guides
+anim-fluid-ghosts = Ghost poses
+anim-fluid-ghosts-tip = Shows faint copies of the skeleton a few frames before and after this one, so you can see how the pose changes. Dashed lines are earlier frames, solid lines are later frames; the fainter, the farther away in time. Only you see them.
+anim-fluid-ghost-count = Ghosts each side
+anim-fluid-ghost-count-tip = How many ghosts to show before and after the current frame (1 to 3)
+anim-fluid-ghost-step = Frames apart
+anim-fluid-ghost-step-tip = How many frames lie between one ghost and the next
+anim-fluid-trail = Motion trail
+anim-fluid-trail-tip = Draws the path the selected bone travels around the current frame. Small dots are frames, ringed dots are frames with a key. Only you see it.
+anim-fluid-trail-frames = Frames each side
+anim-fluid-trail-frames-tip = How many frames of the path to show before and after the current frame
+anim-fluid-trail-limbs = Hands and feet too
+anim-fluid-trail-limbs-tip = Also draws the path of both wrists and both ankles
+anim-fluid-smooth-new-keys = New keys are smooth
+anim-fluid-smooth-new-keys-tip = Bones you key from now on ease in and out of each key (Smooth) instead of moving at a constant speed (Linear). Animations you open or import, and bones already keyed, keep their own setting.
+anim-fluid-tween = In-between
+anim-fluid-tween-tip = Adds a key at the current frame, blended between the key before and the key after
+anim-fluid-tween-slider-tip = How close the new key is to the key before (0 %) or to the key after (100 %). Moving the slider writes the key.
+anim-fluid-tween-all = All keyed bones
+anim-fluid-tween-all-tip = Adds the in-between on every keyed bone instead of the selected bone only. Use it for an arm or a leg moved by its hand or foot handle: that pose is keyed on several bones.
+anim-fluid-tween-add = Add in-between key
+anim-fluid-tween-button-tip = Add an in-between key at the current frame, blended between the key before and the key after. The Bone page sets how far and for which bones.
+anim-fluid-tween-unavailable = An in-between needs a key before and a key after the current frame on this bone
+anim-fluid-seamless = Make loop seamless
+anim-fluid-seamless-tip = Copies the pose of frame { $from } (loop start) to frame { $to } (loop end) on every keyed bone, so the loop repeats without a jump
+anim-fluid-seamless-unavailable = Needs at least one keyed bone, and a loop start before the loop end
+anim-fluid-seamless-confirm = { $count ->
+    [one] Frame { $to } already has { $count } key that differs from the pose of frame { $from }. Replace it with the pose of the loop start?
+   *[other] Frame { $to } already has { $count } keys that differ from the pose of frame { $from }. Replace them with the pose of the loop start?
+    }
+anim-fluid-seamless-replace = Replace keys
+anim-fluid-seamless-done = Loop closed: frame { $to } now holds the pose of frame { $from }.
 anim-couple-person-a = Person A · You
 anim-couple-person-b = Person B
 anim-couple-switch = Click to edit this person

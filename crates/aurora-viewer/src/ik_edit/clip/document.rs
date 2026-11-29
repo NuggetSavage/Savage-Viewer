@@ -67,7 +67,7 @@ impl Channel {
 /// moved or pasted on it. A draft's hidden rest track then drops its rest
 /// keys of the other channel: they would be exported with it and hold that
 /// channel at rest where only one channel was meant.
-fn author(track: &mut Track, rotation: bool, location: bool) {
+pub(super) fn author(track: &mut Track, rotation: bool, location: bool) {
     if !track.authored {
         if !rotation {
             track.motion.rot_keys.clear();
@@ -385,6 +385,12 @@ pub struct Document {
     pub start: u32,
     pub end: u32,
     pub tracks: Vec<Track>,
+    /// (Savage Viewer) The interpolation a track created by a key starts
+    /// with. Linear, as upstream, until the editor applies the user's
+    /// "New keys are smooth" setting (`fluid::State::new_tracks`); never
+    /// saved in a project, and never applied to a track that already exists
+    /// with keys of the user's.
+    pub new_tracks: Interpolation,
 }
 impl Document {
     pub fn max_frame(&self) -> u32 {
@@ -416,6 +422,7 @@ impl Document {
             start: 0,
             end: 900,
             tracks: Vec::new(),
+            new_tracks: Interpolation::Linear,
             meta: Animation {
                 base_priority: 3,
                 duration: 30.0,
@@ -484,6 +491,7 @@ impl Document {
             start: 0,
             end,
             tracks,
+            new_tracks: Interpolation::Linear,
         };
         document.timing();
         Ok(document)
@@ -616,6 +624,7 @@ impl Document {
             start: project.start,
             end: project.end,
             tracks,
+            new_tracks: Interpolation::Linear,
             meta: Animation {
                 base_priority: project.base_priority,
                 duration: (project.end - project.start) as f32 / project.fps as f32,
@@ -833,7 +842,8 @@ impl Document {
                     enabled: true,
                     authored: true,
                     base_position: local,
-                    interpolation: Interpolation::Linear,
+                    // (Savage Viewer) Linear unless "New keys are smooth"
+                    interpolation: self.new_tracks,
                     curve: Curve::default(),
                     motion: JointMotion {
                         joint_name: name,
@@ -1239,12 +1249,12 @@ pub(super) fn key_on_frame(time: f32, frame: u32, fps: u32) -> bool {
     time.is_finite() && (time * fps as f32).round() == frame as f32
 }
 
-fn frame_time(frame: u32, fps: u32) -> f32 {
+pub(super) fn frame_time(frame: u32, fps: u32) -> f32 {
     frame as f32 / fps as f32
 }
 
 /// Rotation and position keys share the frame rules below.
-trait Timed: Clone {
+pub(super) trait Timed: Clone {
     fn time(&self) -> f32;
     fn set_time(&mut self, time: f32);
 }
@@ -1267,7 +1277,7 @@ impl Timed for PosKey {
     }
 }
 
-fn has_key_on<K: Timed>(keys: &[K], frame: u32, fps: u32) -> bool {
+pub(super) fn has_key_on<K: Timed>(keys: &[K], frame: u32, fps: u32) -> bool {
     keys.iter().any(|key| key_on_frame(key.time(), frame, fps))
 }
 
@@ -1277,7 +1287,7 @@ fn remove_keys<K: Timed>(keys: &mut Vec<K>, frame: u32, fps: u32) {
 
 /// One key per frame: the new key, at the frame's exact time, replaces every
 /// key the frame shows (several when a denser import rounds onto it).
-fn upsert_key<K: Timed>(keys: &mut Vec<K>, frame: u32, fps: u32, mut key: K) {
+pub(super) fn upsert_key<K: Timed>(keys: &mut Vec<K>, frame: u32, fps: u32, mut key: K) {
     key.set_time(frame_time(frame, fps));
     remove_keys(keys, frame, fps);
     keys.push(key);

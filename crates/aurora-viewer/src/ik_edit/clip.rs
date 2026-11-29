@@ -10,6 +10,8 @@ use std::{
 mod couple;
 pub(super) mod document;
 pub(super) mod files;
+// (Savage Viewer) ghost poses, motion trail, in-between, seamless loop
+mod fluid;
 #[cfg(test)]
 mod key_tests;
 mod picker;
@@ -20,6 +22,7 @@ mod together;
 mod ui;
 use document::{Document, FPS, MAX_FRAME};
 pub use files::Prepared;
+pub use fluid::Config as FluidConfig;
 pub(super) use ui::equal_width;
 
 /// The animation editor's window: its own, narrower than IK contacts'.
@@ -184,6 +187,9 @@ pub(super) struct State {
     pub(super) mirror_wanted: Option<std::time::Instant>,
     from_avatar_studio: bool,
     pub(super) return_after_upload: bool,
+    /// (Savage Viewer) The fluid motion aids: their settings, the sampled
+    /// ghosts and trails, the in-between's share (`fluid`).
+    fluid: fluid::State,
 }
 impl Default for State {
     fn default() -> Self {
@@ -251,6 +257,7 @@ impl Default for State {
             mirror_wanted: None,
             from_avatar_studio: false,
             return_after_upload: false,
+            fluid: fluid::State::default(),
         }
     }
 }
@@ -466,6 +473,16 @@ impl State {
         })
     }
     fn tick(&mut self, jobs: &Jobs, ctx: &egui::Context, rig: Arc<Rig>, skeleton: Option<&aurora_assets::Skeleton>) -> Vec<usize> {
+        // (Savage Viewer) "New keys are smooth": whichever document is open
+        // (a new draft, a file, another draft, Person B) creates its tracks
+        // with the setting. No revision: no key and no track of the user's
+        // changes (`Document::set_new_tracks`).
+        if let Some(mode) = self.fluid.new_tracks()
+            && let Some(document) = self.document.as_mut()
+            && document.new_tracks != mode
+        {
+            Arc::make_mut(document).set_new_tracks(mode);
+        }
         let mut clear = Vec::new();
         while let Ok(output) = self.rx.try_recv() {
             match output {

@@ -99,6 +99,9 @@ macro_rules! each_value {
 impl Held {
     /// The user's current values without cloning the entire preferences or
     /// their saved profile library for the FPS hover card's active marker.
+    // (Savage Viewer) the saved profiles now go through `Settings::to_saved`;
+    // upstream's tests still read it
+    #[allow(dead_code)]
     pub(crate) fn user_values(&self, s: &Settings) -> (Values, bool) {
         let mut user = self.clone();
         user.sync(s);

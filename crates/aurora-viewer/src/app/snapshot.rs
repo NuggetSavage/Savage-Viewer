@@ -3083,6 +3083,13 @@ LUT_3D_SIZE {n}
         snapshot::light::drawn_levels(&self.settings, &self.snapshots.ui.light, self.panels.snapshot).0
     }
 
+    /// (Savage Viewer) The shadows' (resolution, distance) the world is
+    /// drawn with: the values set by hand unless the photo window overrides
+    /// the quality (`snapshot::light::drawn_shadow_params`).
+    pub(super) fn photo_shadow_params(&self) -> (u32, f32) {
+        snapshot::light::drawn_shadow_params(&self.settings, &self.snapshots.ui.light, self.panels.snapshot)
+    }
+
     /// The ambient occlusion the world is drawn with (`snapshot::light`).
     pub(super) fn photo_ambient_occlusion(&self) -> u8 {
         snapshot::light::drawn_levels(&self.settings, &self.snapshots.ui.light, self.panels.snapshot).1

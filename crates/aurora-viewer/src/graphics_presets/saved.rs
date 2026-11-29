@@ -207,11 +207,11 @@ impl Saved {
     /// Photo quality temporarily raises rendering controls. Save the user's
     /// controls, just as Settings::save does, rather than those temporary ones.
     pub fn capture(s: &Settings) -> Self {
-        let mut saved = Self::read(s);
-        if let Some(held) = &s.photo_held {
-            (saved.quality, saved.shadows) = held.user_values(s);
-        }
-        saved
+        // (Savage Viewer) the user's own values, as the settings file
+        // gets them (`Settings::to_saved`): not the ones the photo quality,
+        // the progressive loading or Autotune hold for the moment. Upstream
+        // put back the photo quality's only.
+        Self::read(&s.to_saved())
     }
 
     pub fn apply(&self, s: &mut Settings) {

@@ -5,6 +5,23 @@ bar and in About. Each version below names its commit on GitHub (branch
 `savage`), which is the exact code of that version, and the build keeps a
 copy of each viewer in `C:\dev\savage-viewer-app\versions`.
 
+## 0.5.2 (2026-11-28)
+
+Commit: the one titled "Version 0.5.2" on GitHub.
+
+Fixed
+- The Shadow resolution and Shadow distance sliders work again. Since
+  0.5.0 the viewer drew the shadow quality step's values whatever the
+  sliders said. The photo window's own shadow quality still applies while
+  that window is open.
+- A graphics profile saved while the viewer holds some values for the
+  moment (photo quality, progressive loading, Autotune) stores your own
+  values, not the temporary ones.
+- "Show the L$ balance" is back in the right-click menu of your profile
+  picture, last, under its own divider. The status options stay.
+
+Not yet seen working on a PC.
+
 ## 0.5.1 (2026-11-27)
 
 Commit: the one titled "Version 0.5.1" on GitHub.

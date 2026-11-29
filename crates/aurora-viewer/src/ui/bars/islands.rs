@@ -572,6 +572,15 @@ pub(super) fn account_part(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, isla
             if part == AccountPart::Status {
                 super::status_menu(ui, p, st.status, action);
                 crate::ui::toolbar::native_context::fallback(ui, p);
+                // (Savage Viewer) "Show the L$ balance" stays in this menu,
+                // last and under its own divider, as before the
+                // customizable bar: with the balance hidden there is no
+                // balance to right-click
+                menu::separator(ui, p);
+                let shown = st.show_balance;
+                if menu::check(ui, p, "coin-filled", aurora_i18n::tr!("ui-bars-show-balance"), shown, true) {
+                    *action = super::BarAction::ShowBalance(!shown);
+                }
             } else {
                 super::balance_menu(ui, p, st, action);
             }

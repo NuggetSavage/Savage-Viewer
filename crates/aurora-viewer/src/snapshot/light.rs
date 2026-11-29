@@ -116,15 +116,30 @@ pub fn drawn_shadows(settings: &crate::settings::Settings, light: &PhotoLight, o
     )
 }
 
+/// (Savage Viewer) The shadows' (resolution, distance) as drawn. The photo
+/// window's own quality, while it is open and differs from Preferences',
+/// is that step's; otherwise Preferences' values, where the resolution and
+/// the distance set by hand win over the step (`Settings::shadow_params`).
+/// Upstream's photo controls took the step every time, and the two sliders
+/// did nothing.
+pub fn drawn_shadow_params(settings: &crate::settings::Settings, light: &PhotoLight, open: bool) -> (u32, f32) {
+    let quality = drawn_levels(settings, light, open).0;
+    if quality == settings.shadow_quality {
+        settings.shadow_params()
+    } else {
+        crate::settings::Settings::shadow_params_of(quality)
+    }
+}
+
 /// Preferences' render settings with the photo's shadow quality and
 /// ambient occlusion over them. Every `apply_settings` goes through it: a
 /// change made elsewhere while the photo window is open (Preferences, a
 /// resize, a recovered GPU) keeps the photo's. The contact shadows keep
 /// their setting: the renderer draws them only with the shadows.
 pub fn render_settings(settings: &crate::settings::Settings, light: &PhotoLight, open: bool) -> aurora_render::RenderSettings {
-    let (shadow_quality, ssao) = drawn_levels(settings, light, open);
+    let (_, ssao) = drawn_levels(settings, light, open);
     let mut out = settings.render_settings();
-    out.shadow_resolution = crate::settings::Settings::shadow_params_of(shadow_quality).0;
+    out.shadow_resolution = drawn_shadow_params(settings, light, open).0;
     out.ssao = ssao;
     out
 }
@@ -132,6 +147,40 @@ pub fn render_settings(settings: &crate::settings::Settings, light: &PhotoLight,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (Savage Viewer) The shadow resolution and distance set by hand are
+    /// what is drawn, until the photo window chooses another quality.
+    #[test]
+    fn the_shadows_set_by_hand_are_drawn() {
+        let mut s = crate::settings::Settings {
+            shadows: true,
+            shadow_quality: 2,
+            shadow_resolution: 6080,
+            shadow_distance: 200.0,
+            ..Default::default()
+        };
+        let none = PhotoLight::default();
+        assert_eq!(drawn_shadow_params(&s, &none, false), (6080, 200.0));
+        assert_eq!(drawn_shadow_params(&s, &none, true), (6080, 200.0));
+        assert_eq!(render_settings(&s, &none, true).shadow_resolution, 6080);
+        // the photo window's own quality, while it is open only
+        let photo = PhotoLight {
+            shadow_quality: Some(4),
+            ..Default::default()
+        };
+        assert_eq!(
+            drawn_shadow_params(&s, &photo, true),
+            crate::settings::Settings::shadow_params_of(4)
+        );
+        assert_eq!(drawn_shadow_params(&s, &photo, false), (6080, 200.0));
+        // nothing set by hand: the step's
+        s.shadow_resolution = 0;
+        s.shadow_distance = 0.0;
+        assert_eq!(
+            drawn_shadow_params(&s, &none, false),
+            crate::settings::Settings::shadow_params_of(2)
+        );
+    }
 
     #[test]
     fn the_photo_level_holds_while_the_window_is_open() {

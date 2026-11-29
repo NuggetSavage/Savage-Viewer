@@ -13219,7 +13219,7 @@ impl App {
                 dt,
                 projector_shadows: self.settings.projector_shadows && self.photo_shadow_quality() > 0,
                 projector_shadow_limit: aurora_render::projector_shadows::effective_limit(
-                    Settings::shadow_params_of(self.photo_shadow_quality()).0,
+                    self.photo_shadow_params().0,
                     self.settings.projector_shadow_limit,
                     gfx.renderer.max_texture_dimension(),
                 ),
@@ -13451,7 +13451,7 @@ impl App {
             bloom: if self.settings.bloom { self.settings.bloom_strength } else { 0.0 },
             water_height: self.world.main_water_height(),
             shadows: self.photo_shadow_quality() > 0 && matches!(self.screen, Screen::World),
-            shadow_distance: Settings::shadow_params_of(self.photo_shadow_quality()).1,
+            shadow_distance: self.photo_shadow_params().1,
             shadow_softness: photo_shadows.0,
             shadow_intensity: photo_shadows.1,
             lights,

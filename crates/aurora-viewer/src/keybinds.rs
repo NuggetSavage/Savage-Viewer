@@ -546,6 +546,10 @@ pub enum Action {
     /// The Phototools window (menu_viewer.xml `phototools_item_call`,
     /// shortcut="alt|P").
     Phototools,
+    /// (Savage Viewer) "Lock brightness": the automatic exposure held where
+    /// it is, in the world view as in the photo viewfinder, whose AE-L it
+    /// is (L, the viewfinder's own key for it; the Legacy Viewer has none).
+    LockBrightness,
     /// World › Environment's fixed times of day and Use Shared Environment
     /// (menu_viewer.xml: `World.EnvSettings` sunrise / noon / sunset /
     /// midnight / region, Ctrl+Shift+U / Y / N / X / J).
@@ -980,6 +984,7 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::PhotoWindow, aurora_i18n::tr!("keybinds-photo-window")),
                     (Action::PhotoToDisk, aurora_i18n::tr!("keybinds-photo-to-disk")),
                     (Action::Phototools, aurora_i18n::tr!("toolbar-command-phototools")),
+                    (Action::LockBrightness, aurora_i18n::tr!("light-lock-brightness")),
                 ],
             ),
             (
@@ -1545,6 +1550,8 @@ impl KeyBindings {
             (Action::PhotoWindow, [kmod(K::KeyS, true, true), None]),
             (Action::PhotoToDisk, [kmod(K::Backquote, true, false), None]),
             (Action::Phototools, [kalt(K::KeyP, false, false), None]),
+            // (Savage Viewer) the viewfinder's AE-L key, everywhere
+            (Action::LockBrightness, [k(K::KeyL), None]),
             // menu_viewer.xml: World › Environment
             (Action::EnvSunrise, [kmod(K::KeyU, true, true), None]),
             (Action::EnvMidday, [kmod(K::KeyY, true, true), None]),

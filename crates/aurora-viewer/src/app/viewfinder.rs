@@ -156,7 +156,9 @@ impl App {
         }
         if !self.viewfinder_on() {
             let v = &mut self.snapshots.vf;
-            v.ae_lock = false;
+            // (Savage Viewer: AE-L is "Lock brightness", kept past the
+            // photo mode; upstream let it go here)
+            v.ae_lock = self.settings.exposure_lock;
             v.countdown = None;
             v.pad = Default::default();
             if v.menu || v.help || v.drawer || v.presets || v.light || v.pressed || v.pick.is_some() {
@@ -932,9 +934,13 @@ impl App {
             }
             'n' => self.vf_cycle_af(),
             'v' => self.vf_toggle_area(),
+            // (Savage Viewer) reached when L is no shortcut of the viewer
+            // any more (the user gave "Lock brightness" another key): the
+            // viewfinder keeps its own L, on the same lock
             'l' => {
-                v.ae_lock = !v.ae_lock;
-                let text = if v.ae_lock {
+                let on = !self.settings.exposure_lock;
+                self.set_exposure_lock(on);
+                let text = if on {
                     aurora_i18n::tr!("photo-vf-ael-on")
                 } else {
                     aurora_i18n::tr!("photo-vf-ael-off")

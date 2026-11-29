@@ -135,7 +135,16 @@ struct Frame {
     snow_stamp_z: array<vec4<f32>, 4>, // the soles' heights of snow_stamps (m), four to a vec4
     snow_far: vec4<f32>,        // x how far the snow lying is drawn (m), whatever falls (while it snows and while it melts); yzw unused
     curvature: vec4<f32>,       // planet curvature (apply_curvature): xy the main camera (region m), z 1 / 2R (0: flat), w unused
+    tune: vec4<f32>,            // (Savage Viewer) each minus one, 0 = as before them: x the sky's fill light on the surfaces (ambient_fill), y the Legacy ambient occlusion's strength, z its reach (normal_map_occlusion); w unused
 };
+
+// (Savage Viewer) "Ambient light" of Preferences: how much of the sky's fill
+// light the surfaces take, 1 = all of it as before (a multiplication by 1
+// changes no value). The sky itself, the haze and the reflections are not
+// scaled.
+fn ambient_fill() -> f32 {
+    return 1.0 + frame.tune.x;
+}
 
 // frame.features.x: "HDR and Emissive" off, the Legacy Viewer's G-buffer has
 // no emissive target (RenderEnableEmissiveBuffer, HAS_EMISSIVE): the PBR
@@ -2285,7 +2294,8 @@ fn shade_pbr(base: vec3<f32>, metallic: f32, roughness_in: f32, mat_ao: f32, n: 
     if (env_of_sky) {
         occl *= sky;
     }
-    col += diffuse_color * amb * ao * mat_ao * sky;
+    // (Savage Viewer: times "Ambient light", the hemisphere's or the probes')
+    col += diffuse_color * amb * ao * mat_ao * sky * ambient_fill();
     col += diffuse_color * screen_indirect(frag) * mat_ao;
     if (legacy) {
         return col;
@@ -2391,8 +2401,11 @@ fn normal_map_occlusion(n: vec3<f32>, nm: vec3<f32>, p: vec3<f32>, view_z: f32) 
     let dist2 = max(dot(dir, dir), 1e-12);
     // RenderSSAOScale, RenderSSAOMaxScale and RenderSSAOFactor, as the pass
     // (renderer.rs), and getKern's eight squared distances
-    let scale = min(500.0 / max(view_z, 1e-3), 200.0);
-    let factor = 0.3;
+    // (Savage Viewer: times the reach and the strength of Preferences, as
+    // the pass; 1 at their defaults)
+    let reach = 1.0 + frame.tune.z;
+    let scale = min(500.0 * reach / max(view_z, 1e-3), 200.0 * reach);
+    let factor = 0.3 * (1.0 + frame.tune.y);
     var hidden = 0.0;
     for (var i = 1; i <= 8; i++) {
         let r = f32(i) * 0.125;
@@ -2965,6 +2978,9 @@ fn ll_atmos_core(rel_in: vec3<f32>, up_axis: vec3<f32>, glow_norm: vec3<f32>, gl
     if (colored_sky_ambient()) {
         o.amblit = max(tmp_ambient, vec3<f32>(0.0)) * 0.7;
     }
+    // (Savage Viewer) "Ambient light": the sky's light on the surfaces
+    // alone, not the haze's `additive` above
+    o.amblit *= ambient_fill();
     o.additive = min(additive * (vec3<f32>(1.0) - atten), vec3<f32>(10.0));
     o.atten = atten;
     return o;

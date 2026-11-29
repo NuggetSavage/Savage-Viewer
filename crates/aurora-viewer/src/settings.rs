@@ -825,6 +825,26 @@ pub struct Settings {
     /// times the sky's own (`light_strength`, 0.25 to 10; 1 leaves the sky
     /// as it is). After Black Dragon's RenderGlobalLightStrength slider.
     pub light_strength: f32,
+    /// Savage Viewer's own, "Lock brightness": the automatic exposure is
+    /// held where it is, in the world view, the photos and the films, until
+    /// it is turned off (the viewfinder's AE-L, kept past the photo mode).
+    pub exposure_lock: bool,
+    /// The automatic exposure the lock holds, so that a restart or a saved
+    /// profile gives the same brightness back; 0 until the renderer has
+    /// given the value it holds (`exposure_lock_value`).
+    pub exposure_lock_value: f32,
+    /// Savage Viewer's own, "Ambient light": the sky's fill light on the
+    /// surfaces, times its own (`AMBIENT_LIGHT_RANGE`; 1 leaves it as it
+    /// is, less deepens the shadows).
+    pub ambient_light: f32,
+    /// Savage Viewer's own: the strength of the ambient occlusion, times
+    /// the method's own (`AO_TUNE_RANGE`, 1 as before it). Off is `ssao` 0,
+    /// which the Strength slider writes at 0: this value is then kept for
+    /// the next time it is on.
+    pub ao_strength: f32,
+    /// Savage Viewer's own: how far the ambient occlusion reaches, times
+    /// the method's own (`AO_TUNE_RANGE`, 1 as before it).
+    pub ao_reach: f32,
     /// Savage Viewer's own: the picture's vibrance, -1 to 1 (0 leaves it as
     /// it is): the dull colours move more than the vivid ones.
     pub vibrance: f32,
@@ -2082,6 +2102,9 @@ pub(crate) const SCREEN_INDIRECT_INTENSITY: f32 = 1.5;
 /// to the real sun (0.53 degrees, a softness of 0.23); 1 is 2.3 degrees), and the range of the slider.
 pub(crate) const SHADOW_SOFTNESS: f32 = 0.25;
 pub(crate) const SHADOW_SOFTNESS_MAX: f32 = 2.0;
+/// (Savage Viewer) The softness of the real sun (0.53 degrees across, where
+/// a softness of 1 is 2.3 degrees): the "Real sun" stop of Preferences.
+pub(crate) const SHADOW_SOFTNESS_REAL_SUN: f32 = 0.23;
 /// The shadows as the Legacy Viewer draws them.
 pub(crate) const SHADOW_INTENSITY: f32 = 1.0;
 
@@ -2167,6 +2190,98 @@ pub(crate) fn light_strength(setting: f32) -> f32 {
         LIGHT_STRENGTH
     }
 }
+
+/// The ambient light that leaves the sky's fill light as it is, and the
+/// range of its slider.
+pub(crate) const AMBIENT_LIGHT: f32 = 1.0;
+pub(crate) const AMBIENT_LIGHT_RANGE: std::ops::RangeInclusive<f32> = 0.0..=aurora_render::AMBIENT_LIGHT_MAX;
+
+/// The ambient light setting held in its range, 1 for a value that is not
+/// a number.
+pub(crate) fn ambient_light(setting: f32) -> f32 {
+    if setting.is_finite() {
+        setting.clamp(*AMBIENT_LIGHT_RANGE.start(), *AMBIENT_LIGHT_RANGE.end())
+    } else {
+        AMBIENT_LIGHT
+    }
+}
+
+/// The ambient light a frame is lit with. While RLVa locks the environment
+/// (@setenv) it never brightens the sky that was forced: at most 1, the
+/// rule of `frame_light_strength`.
+pub(crate) fn frame_ambient_light(setting: f32, env_locked: bool) -> f32 {
+    let fill = ambient_light(setting);
+    if env_locked { fill.min(AMBIENT_LIGHT) } else { fill }
+}
+
+/// The ambient occlusion's strength and reach that leave the method's own
+/// values as they are, and the range of both (the sliders' Strength starts
+/// at 0, which turns the occlusion off: `ao_strength_shown`).
+pub(crate) const AO_TUNE: f32 = 1.0;
+pub(crate) const AO_TUNE_RANGE: std::ops::RangeInclusive<f32> = aurora_render::AO_TUNE_MIN..=aurora_render::AO_TUNE_MAX;
+/// The reach's own range, the default in its middle (inside what the
+/// renderer holds a reach in, `AO_TUNE_RANGE`).
+pub(crate) const AO_REACH_RANGE: std::ops::RangeInclusive<f32> = 0.1..=1.9;
+
+/// A reach of the ambient occlusion held in its range, 1 for a value that
+/// is not a number.
+pub(crate) fn ao_reach(setting: f32) -> f32 {
+    if setting.is_finite() {
+        setting.clamp(*AO_REACH_RANGE.start(), *AO_REACH_RANGE.end())
+    } else {
+        AO_TUNE
+    }
+}
+
+/// A strength or a reach of the ambient occlusion held in its range, 1 for
+/// a value that is not a number.
+pub(crate) fn ao_tune(setting: f32) -> f32 {
+    if setting.is_finite() {
+        setting.clamp(*AO_TUNE_RANGE.start(), *AO_TUNE_RANGE.end())
+    } else {
+        AO_TUNE
+    }
+}
+
+/// What the Strength slider shows for an occlusion level (`Settings::ssao`,
+/// 0 off) and a kept strength: 0 while it is off.
+pub(crate) fn ao_strength_shown(ssao: u8, strength: f32) -> f32 {
+    if ssao == 0 { 0.0 } else { ao_tune(strength) }
+}
+
+/// The occlusion level and the strength a Strength slider let go at
+/// `shown` leaves: under the least strength it is off (the level 0, the
+/// strength kept for the next time); above, on at the level it had, or the
+/// first one when it was off.
+pub(crate) fn ao_strength_set(ssao: u8, strength: f32, shown: f32) -> (u8, f32) {
+    if !shown.is_finite() || shown < *AO_TUNE_RANGE.start() {
+        (0, ao_tune(strength))
+    } else {
+        (ssao.max(1), ao_tune(shown))
+    }
+}
+
+/// The exposure a lock is saved with, 0 (none yet) for a value that is not
+/// one (`aurora_render::exposure_lock_value`).
+pub(crate) fn exposure_lock_value(setting: f32) -> f32 {
+    aurora_render::exposure_lock_value(Some(setting)).unwrap_or(0.0)
+}
+
+/// What a frame's automatic exposure is told (`FrameParams::exposure_lock`
+/// and `exposure_fixed`) for the lock of Preferences and its saved value.
+/// While RLVa locks the environment (@setenv) the lock is not applied: an
+/// exposure kept from a darker place would brighten the sky that was
+/// forced, which the Light strength may not do either.
+pub(crate) fn frame_exposure_lock(lock: bool, value: f32, env_locked: bool) -> (bool, Option<f32>) {
+    if !lock || env_locked {
+        return (false, None);
+    }
+    (true, aurora_render::exposure_lock_value(Some(value)))
+}
+
+/// The shadow quality step the Shadows switch of Preferences turns on when
+/// no step is there to go back to: the default's.
+pub(crate) const SHADOW_QUALITY: u8 = 3;
 
 /// The vibrance and the saturation that leave the picture as it is.
 pub(crate) const VIBRANCE: f32 = 0.0;
@@ -2687,6 +2802,11 @@ impl Default for Settings {
             bloom: false,
             bloom_strength: BLOOM_STRENGTH,
             light_strength: LIGHT_STRENGTH,
+            exposure_lock: false,
+            exposure_lock_value: 0.0,
+            ambient_light: AMBIENT_LIGHT,
+            ao_strength: AO_TUNE,
+            ao_reach: AO_TUNE,
             vibrance: VIBRANCE,
             saturation: SATURATION,
             shadow_resolution: 0,
@@ -3024,7 +3144,7 @@ impl Default for Settings {
             beams: Default::default(),
             former_look_at: None,
             former_look_at_range: None,
-            shadow_quality: 3,
+            shadow_quality: SHADOW_QUALITY,
             projector_shadows: true,
             others_attached_lights: true,
             local_light_count: crate::scene::lights::MAX_LIGHTS as u32,
@@ -3991,6 +4111,10 @@ impl Settings {
             BLOOM_STRENGTH
         };
         self.light_strength = light_strength(self.light_strength);
+        self.exposure_lock_value = exposure_lock_value(self.exposure_lock_value);
+        self.ambient_light = ambient_light(self.ambient_light);
+        self.ao_strength = ao_tune(self.ao_strength);
+        self.ao_reach = ao_reach(self.ao_reach);
         self.vibrance = color_setting(self.vibrance, &VIBRANCE_RANGE, VIBRANCE);
         self.saturation = color_setting(self.saturation, &SATURATION_RANGE, SATURATION);
         if self.shadow_resolution > 0 {
@@ -4298,6 +4422,38 @@ impl Settings {
         )
     }
 
+    /// (Savage Viewer) What Preferences' Sharpness and Distance sliders
+    /// show: the values drawn, and with the shadows off the ones the
+    /// switch would turn back on (`set_shadows`).
+    pub fn shadow_shown(&self) -> (u32, f32) {
+        let step = if self.shadow_quality == 0 {
+            SHADOW_QUALITY
+        } else {
+            self.shadow_quality
+        };
+        shadow_fine(Self::shadow_params_of(step), self.shadow_resolution, self.shadow_distance)
+    }
+
+    /// (Savage Viewer) Preferences' Shadows switch. The quality's step is
+    /// no longer a row of the page: turned off, the two values drawn are
+    /// kept as set by hand, so that the switch brings the same shadows
+    /// back; turned on with no step to go back to, the default's.
+    pub fn set_shadows(&mut self, on: bool) {
+        if on == (self.shadow_quality > 0) {
+            self.shadows = on;
+            return;
+        }
+        if on {
+            self.shadow_quality = SHADOW_QUALITY;
+        } else {
+            let (resolution, distance) = self.shadow_params();
+            self.shadow_resolution = resolution;
+            self.shadow_distance = distance;
+            self.shadow_quality = 0;
+        }
+        self.shadows = on;
+    }
+
     /// (resolution, distance) of a shadow quality step.
     pub fn shadow_params_of(quality: u8) -> (u32, f32) {
         match quality {
@@ -4437,6 +4593,8 @@ impl Settings {
             },
             screen_indirect: self.ao_method == 1 && self.screen_indirect_light,
             screen_indirect_intensity: self.screen_indirect_intensity,
+            ao_strength: ao_tune(self.ao_strength),
+            ao_reach: ao_reach(self.ao_reach),
             contact_shadows: self.contact_shadows,
             soft_shadows: self.soft_shadows,
             specular_aa: self.specular_aa,
@@ -7235,5 +7393,127 @@ mod tests {
         let loaded = file.sanitized();
         assert!(!loaded.render_scale_auto);
         assert_eq!(loaded.render_scale_percent, 67);
+    }
+
+    /// (Savage Viewer) A settings file written before the Light tab's new
+    /// values reads as the picture it drew: nothing locked, the fill light
+    /// and the ambient occlusion at the renderer's own.
+    #[test]
+    fn a_file_from_before_the_light_values_draws_the_same() {
+        let mut old = serde_json::to_value(Settings::default()).expect("settings to json");
+        let map = old.as_object_mut().expect("an object");
+        for key in ["exposure_lock", "exposure_lock_value", "ambient_light", "ao_strength", "ao_reach"] {
+            assert!(map.remove(key).is_some(), "{key} is saved");
+        }
+        // (a file with the occlusion on High, the shadows on Medium)
+        map.insert("ssao".into(), 2.into());
+        map.insert("shadow_quality".into(), 2.into());
+        let loaded = serde_json::from_value::<Settings>(old).expect("an older file").sanitized();
+        assert!(!loaded.exposure_lock);
+        assert_eq!(loaded.exposure_lock_value, 0.0);
+        assert_eq!((loaded.ambient_light, loaded.ao_strength, loaded.ao_reach), (1.0, 1.0, 1.0));
+        assert_eq!((loaded.ssao, loaded.shadow_quality), (2, 2));
+        let render = loaded.render_settings();
+        assert_eq!((render.ssao, render.ao_strength, render.ao_reach), (2, 1.0, 1.0));
+        assert_eq!(loaded.shadow_params(), Settings::shadow_params_of(2));
+        assert_eq!(
+            frame_exposure_lock(loaded.exposure_lock, loaded.exposure_lock_value, false),
+            (false, None)
+        );
+        assert_eq!(frame_ambient_light(loaded.ambient_light, false), 1.0);
+    }
+
+    #[test]
+    fn the_light_values_stay_in_their_ranges() {
+        let s = Settings {
+            ambient_light: 50.0,
+            ao_strength: 0.0,
+            ao_reach: f32::NAN,
+            exposure_lock_value: -4.0,
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!(s.ambient_light, *AMBIENT_LIGHT_RANGE.end());
+        assert_eq!(s.ao_strength, *AO_TUNE_RANGE.start());
+        assert_eq!(s.ao_reach, AO_TUNE);
+        assert_eq!(ao_reach(9.0), *AO_REACH_RANGE.end());
+        assert_eq!(ao_reach(0.0), *AO_REACH_RANGE.start());
+        // the defaults sit in the middle of what the sliders reach
+        assert_eq!((AO_REACH_RANGE.start() + AO_REACH_RANGE.end()) / 2.0, AO_TUNE);
+        assert_eq!(*AO_TUNE_RANGE.end() / 2.0, AO_TUNE);
+        assert_eq!((AMBIENT_LIGHT_RANGE.start() + AMBIENT_LIGHT_RANGE.end()) / 2.0, AMBIENT_LIGHT);
+        assert_eq!(s.exposure_lock_value, 0.0);
+        assert_eq!(ambient_light(f32::NAN), AMBIENT_LIGHT);
+        assert_eq!(ambient_light(-1.0), 0.0);
+        assert_eq!(exposure_lock_value(1.3), 1.3);
+        assert_eq!(exposure_lock_value(f32::INFINITY), 0.0);
+    }
+
+    /// While RLVa locks the environment the fill light is not raised and
+    /// the brightness lock is not applied, as the Light strength is held.
+    #[test]
+    fn rlva_holds_the_fill_light_and_the_brightness_lock() {
+        assert_eq!(frame_ambient_light(1.8, false), 1.8);
+        assert_eq!(frame_ambient_light(1.8, true), 1.0);
+        assert_eq!(frame_ambient_light(0.4, true), 0.4);
+        assert_eq!(frame_exposure_lock(true, 1.6, false), (true, Some(1.6)));
+        // locked before the renderer gave its value: hold the current one
+        assert_eq!(frame_exposure_lock(true, 0.0, false), (true, None));
+        assert_eq!(frame_exposure_lock(true, 1.6, true), (false, None));
+        assert_eq!(frame_exposure_lock(false, 1.6, false), (false, None));
+    }
+
+    /// The Strength slider: 0 is the occlusion off (its level 0, as
+    /// "Disabled" was), anything else leaves the level as the graphics
+    /// levels and the photo window read it.
+    #[test]
+    fn the_strength_slider_turns_the_occlusion_off_at_zero() {
+        assert_eq!(ao_strength_shown(0, 1.4), 0.0);
+        assert_eq!(ao_strength_shown(1, 1.4), 1.4);
+        assert_eq!(ao_strength_shown(2, 1.0), 1.0);
+        // to 0: off, the strength kept for the next time
+        assert_eq!(ao_strength_set(2, 1.4, 0.0), (0, 1.4));
+        assert_eq!(ao_strength_set(1, 1.0, 0.01), (0, 1.0));
+        // from off: on at the first level; on already: the level stays
+        assert_eq!(ao_strength_set(0, 1.4, 0.5), (1, 0.5));
+        assert_eq!(ao_strength_set(2, 1.0, 2.0), (2, 2.0));
+        assert_eq!(ao_strength_set(1, 1.0, 9.0), (1, *AO_TUNE_RANGE.end()));
+        assert_eq!(ao_strength_set(1, 0.7, f32::NAN), (0, 0.7));
+    }
+
+    /// The Shadows switch without the quality step's row: off then on
+    /// draws the same shadows, and the sliders show them meanwhile.
+    #[test]
+    fn the_shadows_switch_keeps_what_was_drawn() {
+        let mut s = Settings {
+            shadow_quality: 4,
+            ..Default::default()
+        };
+        assert_eq!(s.shadow_shown(), (4096, 256.0));
+        s.set_shadows(false);
+        assert_eq!((s.shadow_quality, s.shadows), (0, false));
+        assert_eq!(s.shadow_params(), (0, 0.0), "off");
+        assert_eq!(s.shadow_shown(), (4096, 256.0));
+        s.set_shadows(true);
+        assert!(s.shadows && s.shadow_quality > 0);
+        assert_eq!(s.shadow_params(), (4096, 256.0));
+        // a value set by hand wins over the step, off and on again too
+        s.shadow_resolution = 6080;
+        s.set_shadows(false);
+        s.set_shadows(true);
+        assert_eq!(s.shadow_params(), (6080, 256.0));
+        // turned off by a graphics level (nothing by hand): the default's
+        let mut s = Settings {
+            shadow_quality: 0,
+            shadows: false,
+            ..Default::default()
+        };
+        assert_eq!(s.shadow_shown(), Settings::shadow_params_of(SHADOW_QUALITY));
+        s.set_shadows(true);
+        assert_eq!(s.shadow_params(), Settings::shadow_params_of(SHADOW_QUALITY));
+        // the switch already where it is asked: nothing moves
+        let before = s.clone();
+        s.set_shadows(true);
+        assert_eq!(s.shadow_params(), before.shadow_params());
     }
 }

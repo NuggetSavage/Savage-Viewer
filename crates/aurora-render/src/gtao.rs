@@ -54,6 +54,50 @@ const THIN_OCCLUDER_COMPENSATION: f32 = 0.0;
 const FINAL_VALUE_POWER: f32 = 2.2;
 const DEPTH_MIP_SAMPLING_OFFSET: f32 = 3.30;
 const DENOISE_BLUR_BETA: f32 = 1.2;
+/// (Savage Viewer) The most Preferences' Strength and Reach multiply the
+/// method's own values by, and the least a strength or a reach is (0 is
+/// the occlusion turned off, `RenderSettings::ssao`, never a value here).
+pub const TUNE_MAX: f32 = 2.0;
+pub const TUNE_MIN: f32 = 0.05;
+
+/// (Savage Viewer) Preferences' Strength and Reach of the ambient
+/// occlusion, each a multiple of the method's own value: 1 draws what the
+/// method drew before them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Tune {
+    strength: f32,
+    reach: f32,
+}
+
+impl Tune {
+    /// Held in [`TUNE_MIN`, `TUNE_MAX`]; a value that is not a number is 1.
+    pub(crate) fn new(strength: f32, reach: f32) -> Tune {
+        let held = |v: f32| if v.is_finite() { v.clamp(TUNE_MIN, TUNE_MAX) } else { 1.0 };
+        Tune {
+            strength: held(strength),
+            reach: held(reach),
+        }
+    }
+
+    /// (strength, reach), as held.
+    pub(crate) fn factors(self) -> (f32, f32) {
+        (self.strength, self.reach)
+    }
+
+    /// GTAO's effect radius (metres) and final value power: XeGTAO's
+    /// defaults times the reach and the strength. A higher power darkens
+    /// the occluded parts more, a power towards 0 leaves none.
+    fn gtao(self) -> (f32, f32) {
+        (EFFECT_RADIUS * self.reach, FINAL_VALUE_POWER * self.strength)
+    }
+
+    /// The Legacy pass's `params` (ssao.wgsl) for `samples` taps:
+    /// RenderSSAOScale 500 and RenderSSAOMaxScale 200 times the reach,
+    /// RenderSSAOFactor 0.3 times the strength.
+    pub(crate) fn legacy(self, samples: f32) -> [f32; 4] {
+        [500.0 * self.reach, samples, 200.0 * self.reach, 0.3 * self.strength]
+    }
+}
 /// The indirect light's samples: how thick a surface is taken to be behind
 /// its front (metres) and how far the light comes from (metres). Its
 /// strength is a setting.
@@ -1101,7 +1145,8 @@ impl Gtao {
     /// light's strength, `frame` what it knows of the frames before,
     /// `normals` the view when the depth prepass draws the mesh normals,
     /// `photo` a photo tile's part of the photo (`photo_part`), `context`
-    /// when its samples past it read the kept photo context.
+    /// when its samples past it read the kept photo context, `tune`
+    /// Preferences' strength and reach.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn write(
         &self,
@@ -1114,11 +1159,15 @@ impl Gtao {
         normals: Option<Mat4>,
         photo: Option<[f32; 4]>,
         context: bool,
+        tune: Tune,
     ) {
         let next = t.history.next(frame);
         t.accumulate = next.map(|(target, _)| target);
         let temporal = next.map(|(_, history)| (frame.index, history));
         let mut u = uniforms(proj, reproj, intensity, t.size, t.quality, temporal, normals);
+        // (Savage Viewer) Preferences' reach and strength over XeGTAO's
+        // defaults; the falloff and the indirect light's own radius stay
+        (u.radius[0], u.quality[0]) = tune.gtao();
         if let Some(part) = photo {
             u.photo = part;
         }
@@ -1197,6 +1246,28 @@ impl Gtao {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (Savage Viewer) Strength and Reach at 1 are the constants of before
+    /// them, to the bit, for both methods.
+    #[test]
+    fn the_default_strength_and_reach_change_nothing() {
+        let tune = Tune::new(1.0, 1.0);
+        assert_eq!(tune.gtao(), (EFFECT_RADIUS, FINAL_VALUE_POWER));
+        assert_eq!(tune.legacy(8.0), [500.0, 8.0, 200.0, 0.3]);
+        assert_eq!(tune.legacy(16.0), [500.0, 16.0, 200.0, 0.3]);
+        // the defaults sit in the middle of what the sliders reach
+        assert_eq!(TUNE_MAX - 1.0, 1.0);
+    }
+
+    #[test]
+    fn strength_and_reach_scale_each_method() {
+        let (radius, power) = Tune::new(2.0, 0.5).gtao();
+        assert_eq!((radius, power), (EFFECT_RADIUS * 0.5, FINAL_VALUE_POWER * 2.0));
+        assert_eq!(Tune::new(2.0, 0.5).legacy(8.0), [250.0, 8.0, 100.0, 0.6]);
+        // held in their range; 0 is never drawn (the occlusion is off then)
+        assert_eq!(Tune::new(0.0, 99.0).factors(), (TUNE_MIN, TUNE_MAX));
+        assert_eq!(Tune::new(f32::NAN, f32::INFINITY).factors(), (1.0, 1.0));
+    }
 
     #[test]
     fn levels_sample_more_as_they_go_up_and_low_is_half_resolution() {

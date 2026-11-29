@@ -284,6 +284,13 @@ struct FrameU {
     snow_far: [f32; 4],
     /// Planet curvature (`Curvature::uniform`): xy the main camera, z 1 / 2R.
     curvature: [f32; 4],
+    /// (Savage Viewer) The light's fine tuning, each as its value minus
+    /// one, so that a frame left at zero draws as before them: x the sky's
+    /// fill light on the surfaces (`FrameParams::ambient_light`), y the
+    /// Legacy ambient occlusion's strength and z its reach
+    /// (`RenderSettings`, for the normal maps' share of it in the shading);
+    /// w unused.
+    tune: [f32; 4],
 }
 
 /// Must match `ShadowParams` in object.wgsl.
@@ -577,6 +584,22 @@ impl Smaa {
         }
     }
 }
+
+/// (Savage Viewer) `FrameU::tune`: the fill light, the ambient occlusion's
+/// strength and its reach, each minus one (0 = as before them). A value
+/// that is not a number counts as 1.
+fn tune_uniform(ambient_light: f32, ao_strength: f32, ao_reach: f32) -> [f32; 4] {
+    let fill = if ambient_light.is_finite() {
+        ambient_light.clamp(0.0, AMBIENT_LIGHT_MAX)
+    } else {
+        1.0
+    };
+    let (strength, reach) = crate::gtao::Tune::new(ao_strength, ao_reach).factors();
+    [fill - 1.0, strength - 1.0, reach - 1.0, 0.0]
+}
+
+/// (Savage Viewer) The most the fill light is raised (`FrameParams::ambient_light`).
+pub const AMBIENT_LIGHT_MAX: f32 = 2.0;
 
 /// The irradiance pass of LLReflectionMapManager: direct light only, without
 /// the sky ambient (LLSettingsVOSky::applySpecial) nor the hemisphere colours
@@ -8234,6 +8257,9 @@ impl Backend {
         // the light the sun's shadows let through, in every pass: the
         // reflections darken their shadows as the view does
         u.soft[1] = 1.0 - f.shadow_intensity.clamp(0.0, 1.0);
+        // (Savage Viewer) the fill light and the Legacy occlusion's tuning,
+        // in every pass like the shadows' darkness
+        u.tune = tune_uniform(f.ambient_light, self.settings.ao_strength, self.settings.ao_reach);
         let pixel_splits = self.shadow_path & crate::shadow_cull::path::PIXEL_SPLITS != 0;
         // the whole list for every fragment; the main view narrows it (render)
         u.light_sets = LightSets::whole();
@@ -10015,6 +10041,9 @@ impl Backend {
             // nor a planet under it: the curvature would lower every HUD face
             // by the drop at the camera's place in the region
             hud.curvature = [0.0; 4];
+            // (Savage Viewer) nor the world's "Ambient light": a HUD is
+            // interface, drawn as before it
+            hud.tune[0] = 0.0;
             hud.screen = [
                 self.config.width as f32,
                 self.config.height as f32,
@@ -10347,8 +10376,10 @@ impl Backend {
             let reproj = crate::gtao::reprojection(f.view, prev);
             let photo = (f.photo_tile != Mat4::IDENTITY).then(|| photo_part(f.photo_tile));
             let context = f.photo_context == crate::types::PhotoContext::Use;
+            // (Savage Viewer) the strength and the reach of Preferences
+            let tune = crate::gtao::Tune::new(self.settings.ao_strength, self.settings.ao_reach);
             self.gtao
-                .write(&self.queue, t, f.proj, reproj, intensity, frame, normals, photo, context);
+                .write(&self.queue, t, f.proj, reproj, intensity, frame, normals, photo, context, tune);
         } else if self.targets.ao.is_some() {
             let samples = if self.settings.ssao >= 2 { 16.0 } else { 8.0 };
             let u = SsaoU {
@@ -10357,8 +10388,10 @@ impl Backend {
                 camera_pos: f.camera_pos.extend(0.0).to_array(),
                 // Firestorm defaults: RenderSSAOScale 500, RenderSSAOMaxScale
                 // 200, RenderSSAOFactor 0.3 (LLPipeline::bindDeferredShader);
-                // normal_map_occlusion (common.wgsl) carries the same three
-                params: [500.0, samples, 200.0, 0.3],
+                // normal_map_occlusion (common.wgsl) carries the same three.
+                // (Savage Viewer) times the reach and the strength of
+                // Preferences, which leave them as they are at 1
+                params: crate::gtao::Tune::new(self.settings.ao_strength, self.settings.ao_reach).legacy(samples),
             };
             self.queue.write_buffer(&self.ssao.buffer, 0, bytemuck::bytes_of(&u));
         }
@@ -13195,6 +13228,11 @@ impl Backend {
                 // subject keeps the exposure the whole scene gave it;
                 // without HDR there is none to keep)
                 hold: (snapshot.is_some() || f.exposure_lock || f.cutout) && self.settings.hdr,
+                // (Savage Viewer) a lock kept with its value holds that
+                // one; a lock without, the current one, which the viewer
+                // asks back to keep (not from a photo's frames)
+                fixed: f.exposure_fixed.filter(|_| f.exposure_lock),
+                report: f.exposure_lock && snapshot.is_none(),
                 glow: self.glow_drawn,
             },
             &self.post_buffer,
@@ -13993,6 +14031,7 @@ impl Backend {
         stats.shadow.gpu_ms = self.timer.as_ref().and_then(|t| t.last_shadow_parts);
         stats.gpu_depth = self.timer.as_ref().and_then(|t| t.last_depth);
         stats.gpu_ssao = self.timer.as_ref().and_then(|t| t.last_ssao);
+        stats.auto_exposure = self.exposure.held();
         stats.gpu_contact = self.timer.as_ref().and_then(|t| t.last_contact);
         stats.gpu_clouds = self.timer.as_ref().and_then(|t| t.last_clouds).filter(|_| self.clouds_now);
         stats.gpu_soft = self.timer.as_ref().and_then(|t| t.last_soft);
@@ -14949,6 +14988,34 @@ mod tests {
     #[test]
     fn frame_uniform_layout_is_16_byte_aligned() {
         assert_eq!(std::mem::size_of::<FrameU>() % 16, 0);
+    }
+
+    /// (Savage Viewer) The defaults of the fill light and of the ambient
+    /// occlusion's strength and reach send zeros: the frame of before them.
+    #[test]
+    fn the_light_tuning_is_zero_at_its_defaults() {
+        assert_eq!(tune_uniform(1.0, 1.0, 1.0), [0.0; 4]);
+        assert_eq!(tune_uniform(0.0, 2.0, 0.5), [-1.0, 1.0, -0.5, 0.0]);
+        // held in their ranges; a value that is not a number changes nothing
+        assert_eq!(tune_uniform(9.0, 9.0, 9.0), [1.0, 1.0, 1.0, 0.0]);
+        assert_eq!(tune_uniform(-3.0, 0.0, 0.0)[0], -1.0);
+        assert_eq!(tune_uniform(f32::NAN, f32::NAN, f32::NAN), [0.0; 4]);
+        // the shader's struct ends with it, after the curvature
+        let common = include_str!("shaders/common.wgsl");
+        let frame = &common[common.find("struct Frame {").expect("Frame")..];
+        let frame = &frame[..frame.find("\n};").expect("its end")];
+        let last: Vec<&str> = frame
+            .lines()
+            .rev()
+            .take(2)
+            .map(|l| l.trim().split(':').next().unwrap_or(""))
+            .collect();
+        assert_eq!(last, ["tune", "curvature"]);
+        assert_eq!(
+            std::mem::offset_of!(FrameU, tune) + 16,
+            std::mem::size_of::<FrameU>(),
+            "the last field, as in the shader"
+        );
     }
 
     /// The scene pass tests its vertices against the depth the prepasses

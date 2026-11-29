@@ -17,19 +17,29 @@ macro_rules! quality_fields {
             /// with (`Look`). None in a profile saved before it held them:
             /// applying that one leaves the filters as they are.
             pub look: Option<Look>,
+            /// Savage Viewer's own: the Light tab's values that came after
+            /// the profiles (`Light`). None in a profile saved before it
+            /// held them: applying that one leaves them as they are.
+            pub light: Option<Light>,
         }
 
         impl Default for Saved {
             fn default() -> Self {
-                // (what a profile's missing fields read as: no look)
-                Self { look: None, ..Self::read(&Settings::default()) }
+                // (what a profile's missing fields read as: no look, and
+                // none of the later light values)
+                Self { look: None, light: None, ..Self::read(&Settings::default()) }
             }
         }
 
         impl Saved {
             #[allow(clippy::clone_on_copy)] // The allowlist mixes scalar and structured settings.
             pub fn read(s: &Settings) -> Self {
-                Self { quality: super::Values::read(s), $($field: s.$field.clone(),)+ look: Some(Look::read(s)) }
+                Self {
+                    quality: super::Values::read(s),
+                    $($field: s.$field.clone(),)+
+                    look: Some(Look::read(s)),
+                    light: Some(Light::read(s)),
+                }
             }
 
             #[allow(clippy::clone_on_copy)]
@@ -38,6 +48,9 @@ macro_rules! quality_fields {
                 $(s.$field = self.$field.clone();)+
                 if let Some(look) = &self.look {
                     look.write(s);
+                }
+                if let Some(light) = &self.light {
+                    light.write(s);
                 }
             }
         }
@@ -119,6 +132,57 @@ impl Look {
     }
 }
 
+/// (Savage Viewer) The values of the Light tab a profile holds besides its
+/// quality: how dark the shadows are, the sky's fill light, the strength
+/// and the reach of the corner shading, and the brightness lock with the
+/// exposure it holds, so that loading the profile gives the same picture
+/// back. A profile from before them holds no `Light` at all and changes
+/// none of them (`Saved::light`), as one from before the looks leaves the
+/// filters alone; a field missing from a `Light` reads as the default.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Light {
+    /// `Settings::shadow_intensity` ("Darkness").
+    pub shadow_intensity: f32,
+    /// `Settings::ambient_light`.
+    pub ambient_light: f32,
+    /// `Settings::ao_strength` and `ao_reach`.
+    pub ao_strength: f32,
+    pub ao_reach: f32,
+    /// `Settings::exposure_lock` and the exposure it holds
+    /// (`exposure_lock_value`, 0: locked before the renderer gave it).
+    pub exposure_lock: bool,
+    pub exposure_lock_value: f32,
+}
+
+impl Default for Light {
+    fn default() -> Self {
+        Self::read(&Settings::default())
+    }
+}
+
+impl Light {
+    fn read(s: &Settings) -> Self {
+        Self {
+            shadow_intensity: s.shadow_intensity,
+            ambient_light: s.ambient_light,
+            ao_strength: s.ao_strength,
+            ao_reach: s.ao_reach,
+            exposure_lock: s.exposure_lock,
+            exposure_lock_value: s.exposure_lock_value,
+        }
+    }
+
+    fn write(&self, s: &mut Settings) {
+        s.shadow_intensity = self.shadow_intensity;
+        s.ambient_light = self.ambient_light;
+        s.ao_strength = self.ao_strength;
+        s.ao_reach = self.ao_reach;
+        s.exposure_lock = self.exposure_lock;
+        s.exposure_lock_value = self.exposure_lock_value;
+    }
+}
+
 impl Saved {
     /// (Savage Viewer) Lays a preset read from another viewer's file
     /// (`savage_presets`) over the profile: only what the file holds, each
@@ -195,11 +259,15 @@ impl Saved {
     }
 
     /// Whether the profile is what `s` would save now. A profile from
-    /// before the looks were held says nothing of them: they do not count.
+    /// before the looks were held says nothing of them: they do not count
+    /// (nor the later light values, for one from before those).
     pub fn same_as(&self, s: &Settings) -> bool {
         let mut now = Self::capture(s);
         if self.look.is_none() {
             now.look = None;
+        }
+        if self.light.is_none() {
+            now.light = None;
         }
         *self == now
     }
@@ -223,6 +291,11 @@ impl Saved {
         let mut clean = Self::read(&quality.sanitized());
         if self.look.is_none() {
             clean.look = None;
+        }
+        // (Savage Viewer) a profile from before the light values leaves
+        // the current ones as they are
+        if self.light.is_none() {
+            clean.light = None;
         }
         clean.write(s);
         crate::settings::autotune::Hold::chosen(s);
@@ -268,6 +341,8 @@ pub fn apply_foreign(s: &mut Settings, m: &savage_presets::Mapped) {
     let mut saved = Saved::capture(s);
     saved.take(m);
     saved.look = None;
+    // (nor the light values: such a file holds none of them either)
+    saved.light = None;
     saved.apply(s);
     s.graphics_saved_active = None;
 }
@@ -287,6 +362,7 @@ pub fn demo(s: &mut Settings) {
     // (no look: the demo's profiles leave its filters alone)
     let read = |sample: &Settings| Saved {
         look: None,
+        light: None,
         ..Saved::read(sample)
     };
     s.graphics_saved.insert("My fast profile".into(), read(&sample));
@@ -529,5 +605,101 @@ mod tests {
         wide.apply(&mut held);
         assert_eq!(held.snapshot.looks.len(), crate::snapshot::looks::MAX_LAYERS);
         assert!(held.snapshot.looks.iter().all(|l| l.strength == 100));
+    }
+
+    /// (Savage Viewer) A profile holds the Light tab's later values and
+    /// loading it brings them back, the brightness lock with the exposure
+    /// it held; a profile saved before them changes none of them, and the
+    /// graphics levels leave the fill light and the lock alone.
+    #[test]
+    fn graphics_saved_profiles_hold_the_light_values_and_older_ones_leave_them_alone() {
+        let lit = Settings {
+            shadow_intensity: 0.6,
+            ambient_light: 0.4,
+            ao_strength: 1.7,
+            ao_reach: 0.5,
+            exposure_lock: true,
+            exposure_lock_value: 1.35,
+            ..Settings::default()
+        };
+        let saved = Saved::capture(&lit);
+        assert_eq!(
+            saved.light,
+            Some(Light {
+                shadow_intensity: 0.6,
+                ambient_light: 0.4,
+                ao_strength: 1.7,
+                ao_reach: 0.5,
+                exposure_lock: true,
+                exposure_lock_value: 1.35,
+            })
+        );
+        assert!(saved.same_as(&lit));
+
+        // loading it over other values gives the same light back
+        let mut other = Settings {
+            ambient_light: 1.5,
+            exposure_lock: false,
+            ..Settings::default()
+        };
+        saved.apply(&mut other);
+        assert_eq!((other.shadow_intensity, other.ambient_light), (0.6, 0.4));
+        assert_eq!((other.ao_strength, other.ao_reach), (1.7, 0.5));
+        assert_eq!((other.exposure_lock, other.exposure_lock_value), (true, 1.35));
+        assert!(saved.same_as(&other));
+        other.ambient_light = 0.9;
+        assert!(!saved.same_as(&other), "a changed light value marks the profile modified");
+
+        // through the settings file and back
+        let json = serde_json::to_value(&saved).expect("serialize");
+        assert_eq!(serde_json::from_value::<Saved>(json.clone()).expect("a profile"), saved);
+
+        // a profile saved before the light values: none, the current ones stay
+        let mut older = json.clone();
+        older.as_object_mut().expect("object").remove("light");
+        let old: Saved = serde_json::from_value(older).expect("older profile");
+        assert!(old.light.is_none());
+        let mut kept = Settings {
+            shadow_intensity: 0.8,
+            ambient_light: 1.6,
+            ao_strength: 0.3,
+            ao_reach: 1.5,
+            exposure_lock: true,
+            exposure_lock_value: 0.75,
+            ..Settings::default()
+        };
+        old.apply(&mut kept);
+        assert_eq!((kept.shadow_intensity, kept.ambient_light), (0.8, 1.6));
+        assert_eq!((kept.ao_strength, kept.ao_reach), (0.3, 1.5));
+        assert_eq!((kept.exposure_lock, kept.exposure_lock_value), (true, 0.75));
+        assert!(old.same_as(&kept), "they do not count as a change");
+        // (the empty profile of the other tests is such a one)
+        assert!(serde_json::from_str::<Saved>("{}").expect("partial profile").light.is_none());
+
+        // values from outside are held in their ranges
+        let mut wild = saved.clone();
+        wild.light = Some(Light {
+            shadow_intensity: 7.0,
+            ambient_light: f32::NAN,
+            ao_strength: 99.0,
+            ao_reach: -1.0,
+            exposure_lock: true,
+            exposure_lock_value: f32::INFINITY,
+        });
+        let mut held = Settings::default();
+        wild.apply(&mut held);
+        assert_eq!((held.shadow_intensity, held.ambient_light), (1.0, 1.0));
+        assert_eq!(held.ao_strength, *crate::settings::AO_TUNE_RANGE.end());
+        assert_eq!(held.ao_reach, *crate::settings::AO_REACH_RANGE.start());
+        assert_eq!((held.exposure_lock, held.exposure_lock_value), (true, 0.0));
+
+        // a level keeps the fill light, the lock and the shading's tuning
+        let mut level = lit.clone();
+        Preset::Potato.apply(&mut level);
+        assert_eq!((level.ambient_light, level.shadow_intensity), (0.4, 0.6));
+        assert_eq!((level.exposure_lock, level.exposure_lock_value), (true, 1.35));
+        assert_eq!((level.ao_strength, level.ao_reach), (1.7, 0.5));
+        Preset::Deluxe.apply(&mut level);
+        assert_eq!((level.ambient_light, level.exposure_lock, level.ao_strength), (0.4, true, 1.7));
     }
 }
